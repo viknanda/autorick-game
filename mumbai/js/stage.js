@@ -11,6 +11,7 @@ const DAY = { sky: C('#ffe3cf'), ground: C('#7a5a4a'), sun: C('#ffd19a'), rim: C
 const NIGHT = { sky: C('#8f9cff'), ground: C('#4a3566'), sun: C('#a9b8ff'), rim: C('#ff7ac0') };
 const RED = C('#ff1a10');
 const WARM = C('#ffcf8a');
+const CYAN = C('#00c8ff');
 const COL = new THREE.Color();
 const HEAD = V(0, 0.85, -1.2);
 const GOLD = ['#ff8a00', '#ffc400', '#ff5a9e', '#fff4d8'];
@@ -55,7 +56,21 @@ export class Stage {
     this.tilt = 0;
     this.used = new Map();
   }
-  async build(step) {
+  /** Put the player in this rickshaw. Each one is built the first time it is shown. */
+  setRide(ride, paint = {}) {
+    const key = ride + (paint.body || '');
+    if (!this.rides[key]) {
+      const a = (this.rides[key] = makeAuto(ride, paint.body ? { body: paint.body, dark: paint.dark } : {}));
+      a.traverse((o) => o.isMesh && (o.receiveShadow = true));
+      this.scene.add(a);
+    }
+    if (this.auto) this.auto.visible = false;
+    this.auto = this.rides[key];
+    this.auto.visible = true;
+    this.underglow = ride === 'neon';
+    this.flames?.forEach((f) => this.auto.add(f));
+  }
+  async build(step, ride, paint) {
     await step('Laying the road');
     this.world = new World(this.scene, this.renderer);
     await step('Parking the taxis');
@@ -70,9 +85,8 @@ export class Stage {
     };
     await step('Decorating rickshaws');
     this.models.auto = ['truck', 'royal', 'neon'].map((k) => one(makeAuto(k)));
-    const a = (this.auto = makeAuto());
-    a.traverse((o) => o.isMesh && (o.receiveShadow = true));
-    this.scene.add(a);
+    this.rides = {};
+    this.setRide(ride, paint);
     await step('Calling the passengers');
     this.people = Object.fromEntries(
       RIDERS.map((r) => {
@@ -345,6 +359,7 @@ export class Stage {
       };
       for (const c of sim.cars) if (c.kind !== 'cow') vehicle(c.x, c.s, c.hw, c.hl, c.big ? 0.95 : 0.72, c.fly?.y || 0);
       vehicle(sim.x, sim.s, 0.7, 1.35, 0.55, 0);
+      if (this.underglow) put(this.pools, b++, sim.x, 0.05, z, 3.4, 1, 4.6, CYAN, 1);
       put(this.pools, b++, sim.x, 0.05, z - 11, 5.5, 1, 20, WARM, 0.4);
     }
     list(this.tails, a);
@@ -450,6 +465,8 @@ export class Stage {
     a.position.set(sim.x, Math.abs(Math.sin(t * 19)) * 0.014 * (0.3 + slow), z);
     this.nod = (this.nod || 0) + ((sim.braking && sim.v > 1 ? -0.035 : sim.gas && sim.v < sim.target - 2 ? 0.04 : 0.006) - (this.nod || 0)) * damp(8, dt);
     a.rotation.set(this.nod, -this.tilt * 0.05, -this.tilt * 0.014 + (this.shake > 0 ? Math.sin(t * 40) * 0.05 * this.shake : 0));
+    if (mode === 'garage') a.rotation.y = this.spin += dt * 0.7;
+    else this.spin = 0;
     a.userData.tick(t, sim.s);
     a.visible = !(sim.safe > 0 && !sim.over && Math.sin(t * 28) > 0.55);
 
@@ -628,6 +645,12 @@ export class Stage {
       c.fov = 46;
       c.position.set(sim.x + Math.sin(an) * 7.6, 1.7, z + Math.cos(an) * 7.6);
       c.lookAt(sim.x, 0.55 + 0.4 * wide, z);
+      bend.value.set(0, 0);
+    } else if (mode === 'garage') {
+      // the panel covers the lower half, so look low to lift the rickshaw above it
+      c.fov = 46;
+      c.position.set(sim.x - 3.2, 2.1, z - 7.4);
+      c.lookAt(sim.x, lerp(-0.75, 0.2, wide), z);
       bend.value.set(0, 0);
     } else {
       this.camX += (sim.x - this.camX) * damp(9, dt);

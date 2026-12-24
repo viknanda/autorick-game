@@ -13,12 +13,10 @@ export const LANES = [-3.5, 0, 3.5];
 const EDGE = 4.55; // how far the rickshaw may move from the centre line
 export const PLAYER = { hw: 0.68, hl: 1.35 };
 export const ZONE = { half: 7, x: -1.5 }; // passenger stops: length either side, and how far left
-export const LIVES = 3;
-const HORN_RECHARGE = 2.2;
-const HORN_REACH = 30;
+// A plain rickshaw. The garage can improve any of these.
+const KIT = { lives: 3, go: 10, pull: 1, grip: 0, recharge: 2.2, reach: 30, turbo: 5, chai: 1, tips: 1, patience: 1 };
 const COMBO_TIME = 5;
 const SPAWN = 165;
-const TURBO_TIME = 5;
 const WEATHER_LOOP = 3300; // metres from one sunset to the next
 export const MONSOON_START = 1250; // where in that loop the "monsoon night" start begins
 
@@ -34,7 +32,8 @@ export const KINDS = {
 };
 
 export class Sim {
-  constructor(emit = () => {}, random = Math.random, weather = 0) {
+  constructor(emit = () => {}, random = Math.random, weather = 0, kit = {}) {
+    this.kit = { ...KIT, ...kit };
     this.weather = weather; // how far into the weather loop this shift starts
     this.emit = emit;
     this.rand = random;
@@ -49,7 +48,7 @@ export class Sim {
     this.chai = 0; // how full the glass is
     this.turbo = 0; // seconds of chai turbo left
     this.skid = 0; // seconds of sliding after a puddle
-    this.lives = LIVES;
+    this.lives = this.kit.lives;
     this.money = 0;
     this.horn = 1;
     this.combo = 0;
@@ -80,7 +79,7 @@ export class Sim {
   }
   /** Speed we are heading for: holding the throttle adds about 35 km/h. */
   get target() {
-    return this.cruise + (this.turbo > 0 ? 22 : this.gas ? 10 : 0);
+    return this.cruise + (this.turbo > 0 ? 22 : this.gas ? this.kit.go : 0);
   }
   // The sun sets, the monsoon rolls in, the rain passes and it is evening again.
   get night() {
@@ -103,7 +102,7 @@ export class Sim {
 
   fill(n) {
     if (this.turbo > 0 || this.chai >= 1) return;
-    this.chai = Math.min(1, this.chai + n);
+    this.chai = Math.min(1, this.chai + n * this.kit.chai);
     if (this.chai >= 1) this.emit('chaiReady');
   }
 
@@ -187,7 +186,7 @@ export class Sim {
   sip() {
     if (this.over || this.turbo > 0 || this.hold > 0) return;
     if (this.chai < 1) return this.emit('notYet');
-    this.turbo = TURBO_TIME;
+    this.turbo = this.kit.turbo;
     this.stats.turbos++;
     this.emit('turbo');
     this.feel('turbo');
@@ -201,7 +200,7 @@ export class Sim {
       cow = false;
     for (const c of this.cars) {
       const ds = c.s - this.s;
-      if (c.fly || ds < 0 || ds > HORN_REACH + c.hl || Math.abs(c.x - this.x) > c.hw + PLAYER.hw + 0.9) continue;
+      if (c.fly || ds < 0 || ds > this.kit.reach + c.hl || Math.abs(c.x - this.x) > c.hw + PLAYER.hw + 0.9) continue;
       if (c.kind === 'cow') cow = true;
       else if (c.big) {
         grumpy = true;
@@ -252,12 +251,12 @@ export class Sim {
   }
   step(h) {
     this.t += h;
-    this.horn = Math.min(1, this.horn + h / HORN_RECHARGE);
+    this.horn = Math.min(1, this.horn + h / this.kit.recharge);
     this.safe = Math.max(0, this.safe - h);
     this.skid = Math.max(0, this.skid - h);
     if (this.turbo > 0) {
       this.turbo -= h;
-      this.chai = clamp(this.turbo / TURBO_TIME);
+      this.chai = clamp(this.turbo / this.kit.turbo);
       if (this.turbo <= 0) {
         this.turbo = 0;
         this.safe = Math.max(this.safe, 1.2); // a moment to find a gap again
@@ -274,7 +273,7 @@ export class Sim {
     for (const p of this.puddles)
       if (!p.hit && Math.abs(p.s - this.s) < p.hl + 0.5 && Math.abs(p.x - this.x) < p.hw + 0.4 && this.v > 6) {
         p.hit = true;
-        if (!this.turbo) this.skid = 0.7;
+        if (!this.turbo) this.skid = 0.7 - 0.5 * this.kit.grip;
         this.emit('splash', p);
         this.feel('splash');
       }
@@ -293,7 +292,7 @@ export class Sim {
       this.hold -= h;
       this.v = 0;
     } else if (this.braking) {
-      let a = 15 - 3 * this.rain;
+      let a = 15 - 3 * this.rain * (1 - 0.8 * this.kit.grip);
       const st = this.stop,
         d = st ? st.s - this.s : -1;
       // Holding the brake near a passenger eases you to a stop right beside them.
@@ -301,15 +300,15 @@ export class Sim {
       const blocked = this.cars.some(
         (c) => !c.fly && c.s > this.s && c.s - this.s - c.hl < this.v * 0.9 + 3 && Math.abs(c.x - this.x) < c.hw + 0.7,
       );
-      if (blocked) a = Math.max(a, 15 - 3 * this.rain);
+      if (blocked) a = Math.max(a, 15 - 3 * this.rain * (1 - 0.8 * this.kit.grip));
       this.v = Math.max(0, this.v - a * h);
       // Stopped a little short? Roll up to them, so holding the brake always works.
       if (d > ZONE.half - 2 && d < 40 && this.x < ZONE.x && this.v < 4 && !blocked) this.v = Math.min(4, this.v + (a + 5) * h);
-    } else this.v += (this.target - this.v) * damp(this.v > this.target ? 1.5 : this.turbo > 0 ? 2.2 : this.gas ? 1.3 : 0.9, h);
+    } else this.v += (this.target - this.v) * damp(this.v > this.target ? 1.5 : this.turbo > 0 ? 2.2 : this.gas ? 1.3 * this.kit.pull : 0.9, h);
     this.s += this.v * h;
     const grip = clamp(this.v / 6),
       want = clamp((clamp(this.tx, -EDGE, EDGE) - this.x) * 9, -11, 11) * grip;
-    this.vx += (want - this.vx) * damp(this.skid > 0 ? 2.2 : 16 - 7 * this.rain, h);
+    this.vx += (want - this.vx) * damp(this.skid > 0 ? 2.2 : 16 - 7 * this.rain * (1 - 0.8 * this.kit.grip), h);
     this.x = clamp(this.x + this.vx * h, -EDGE, EDGE);
   }
   traffic(c, h) {
@@ -384,7 +383,7 @@ export class Sim {
   }
   blessing(c) {
     this.stats.blessings++;
-    const healed = this.lives < LIVES;
+    const healed = this.lives < this.kit.lives;
     if (healed) this.lives++;
     this.earn(25);
     this.emit('blessing', { healed, car: c });
@@ -469,7 +468,7 @@ export class Sim {
       who,
       mood: 0.65,
       dist,
-      time: (dist / (this.cruise * 0.78) + 7) * who.patience,
+      time: (dist / (this.cruise * 0.78) + 7) * who.patience * this.kit.patience,
       fare: Math.round((40 + dist * 0.12) * who.pays * (1 + 0.5 * this.rain)),
       rain: this.rain > 0.5,
     };
@@ -480,7 +479,7 @@ export class Sim {
   dropOff() {
     const r = this.rider,
       onTime = r.time > 0,
-      tip = onTime ? Math.round(r.fare * r.mood * (0.4 + (0.9 * r.time) / r.total)) : 0,
+      tip = onTime ? Math.round(this.kit.tips * r.fare * r.mood * (0.4 + (0.9 * r.time) / r.total)) : 0,
       stars = Math.max(1, Math.round(1 + r.mood * 4 - (onTime ? 0 : 1)));
     this.earn(r.fare + tip);
     this.stats.fares++;

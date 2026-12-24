@@ -49,7 +49,8 @@
     <p id="best"></p>
     <div class="when" role="group" aria-label="When to drive"><button id="sunset">Sunset</button><button id="monsoon">Monsoon night</button></div>
     <button id="go" class="big" disabled>Loading…</button>
-    <ul>
+    <button id="shop" class="second">Garage <b id="wallet"></b></button>
+    <ul id="how">
       <li><b>Drag</b> to steer. Squeeze past traffic.</li>
       <li><b>Go!</b> for speed. Close shaves pay double.</li>
       <li><b>Horn</b> makes small vehicles move over.</li>
@@ -59,12 +60,22 @@
   </div>
 </main>
 
+<section id="garage" hidden>
+  <header><button id="back" aria-label="Back to the start"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4L7 12L15 20" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></button><h2>Garage</h2><output id="cash" aria-label="Money in your wallet"></output></header>
+  <div class="bay">
+    <div id="tabs"><button data-tab="ride">Rickshaws</button><button data-tab="paint">Paint</button><button data-tab="upgrade">Upgrades</button></div>
+    <ul id="shelf"></ul>
+    <button id="drive" class="big">Start driving</button>
+  </div>
+</section>
+
 <section id="card" class="sheet" hidden>
   <div class="panel">
     <h2 id="title"></h2>
     <p id="sub"></p>
     <dl id="stats"></dl>
     <button id="again" class="big"></button>
+    <button id="tuneup" class="second">Garage</button>
     <button id="mute" class="plain"></button>
     <button id="quit" class="plain">End this shift</button>
     <p id="perf"></p>

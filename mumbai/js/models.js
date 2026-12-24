@@ -97,6 +97,7 @@ function eye(c, x, y, s, f = 1) {
 }
 export const SKINS = {
   classic: {
+    name: "GABBAR'S RIDE",
     body: '#0d8a4a',
     dark: '#06592f',
     roof: '#ffc21f',
@@ -106,6 +107,7 @@ export const SKINS = {
     seat: '#8a1f38',
   },
   truck: {
+    name: 'HIGHWAY RANI',
     body: '#d81b66',
     dark: '#8c0f48',
     roof: '#18b6c9',
@@ -115,6 +117,8 @@ export const SKINS = {
     seat: '#3b2a8c',
   },
   neon: {
+    name: 'BOLLYWOOD NIGHTS',
+    glow: '#00e5ff',
     body: '#15172b',
     dark: '#090a14',
     roof: '#2a1f5e',
@@ -124,6 +128,7 @@ export const SKINS = {
     seat: '#111',
   },
   royal: {
+    name: 'BARAAT EXPRESS',
     body: '#c2410c',
     dark: '#7a2606',
     roof: '#fff0d0',
@@ -344,8 +349,8 @@ export function driver() {
   });
   return G;
 }
-export function makeAuto(skinName = 'classic') {
-  const k = SKINS[skinName];
+export function makeAuto(skinName = 'classic', paintwork = {}) {
+  const k = { ...SKINS[skinName], ...paintwork };
   const G = new THREE.Group(),
     S = new THREE.Group();
   const body = paint(k.body),
@@ -579,7 +584,7 @@ export function makeAuto(skinName = 'classic') {
   S.add(
     M(
       box(0.8, 0.14, 0.01, 0),
-      tmat(label("GABBAR'S RIDE", { bg: k.dark, fg: '#fff3d6', border: k.b })),
+      tmat(label(k.name, { bg: k.dark, fg: '#fff3d6', border: k.b })),
       0,
       1.88,
       -0.6,
@@ -591,7 +596,7 @@ export function makeAuto(skinName = 'classic') {
   S.add(
     M(
       box(0.8, 0.14, 0.01, 0),
-      tmat(label("GABBAR'S RIDE", { bg: k.dark, fg: '#fff3d6', border: k.b })),
+      tmat(label(k.name, { bg: k.dark, fg: '#fff3d6', border: k.b })),
       0,
       1.88,
       -0.51,
@@ -608,6 +613,12 @@ export function makeAuto(skinName = 'classic') {
       ),
     ),
   );
+  if (k.glow)
+    // light tubes along the sills and under the canopy
+    [-1, 1].forEach((s) => {
+      S.add(M(box(0.03, 0.035, 1.5, 0), mat(k.glow, { emissive: k.glow, emissiveIntensity: 1.1 }), s * 0.7, 0.4, 0.3));
+      S.add(M(box(0.025, 0.03, 1.3, 0), mat(k.b, { emissive: k.b, emissiveIntensity: 1.1 }), s * 0.69, 1.66, 0));
+    });
   // garlands
   S.add(
     garland(

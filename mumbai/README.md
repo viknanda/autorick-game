@@ -4,6 +4,7 @@ A 3D version of AutoRick, kept apart from the live game in the folder above. No 
 serve this folder over HTTP and open `index.html`, for example `npx serve mumbai`.
 
 - `js/sim.js` the rules: driving, traffic, horn, combos, passengers, chai turbo, weather and puddles. No graphics, so it can be run and tested in Node.
+- `js/garage.js` rickshaws, paint and upgrades: prices, what they do, and saving.
 - `js/riders.js` who you pick up, what they like and what they say.
 - `js/world.js`, `js/models.js` the street and everything on it, all modelled in code.
 - `js/stage.js` camera, lights, effects and picture quality levels.

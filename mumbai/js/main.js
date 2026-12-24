@@ -1,8 +1,9 @@
 // Ties it together: loading, touch controls, the on-screen display and the frame loop.
 import { Stage } from './stage.js';
-import { Sim, LIVES, ZONE, MONSOON_START } from './sim.js';
+import { Sim, ZONE, MONSOON_START } from './sim.js';
 import { Sound } from './sound.js';
 import { RIDERS } from './riders.js';
+import { Garage, RIDES, PAINTS, UPGRADES, account } from './garage.js';
 
 window.loading = true;
 const $ = (id) => document.getElementById(id);
@@ -26,6 +27,8 @@ const store = {
 };
 
 const sound = new Sound();
+// Players from before the garage opened start with the money from their best shift.
+const garage = new Garage(store.get('garage') || { cash: store.get('best') || 0 }, (s) => store.set('garage', s));
 let stage,
   sim,
   mode = 'load', // load, menu, run, pause, over
@@ -57,11 +60,18 @@ async function boot() {
     $('go').textContent = s + '…';
     await paint();
   };
-  $('lives').innerHTML = charm.repeat(LIVES);
   await step('Loading');
   await fonts();
   stage = new Stage($('view'));
-  await stage.build(step);
+  bank(store.get('pending')); // a shift that was cut short by closing the page
+  const now = wearing();
+  await stage.build(step, now.ride.id, now.paint);
+  account(garage, (saved) => {
+    garage.load(saved);
+    store.set('garage', garage.s);
+    if (mode === 'menu') toMenu();
+    if (mode === 'garage') openGarage();
+  });
   stage.onThunder = () => setTimeout(() => sound.thunder(), 700);
   fit();
   window.addEventListener('resize', fit);
@@ -103,6 +113,7 @@ function tip(text, secs = 4) {
   tipT = secs;
 }
 function lives() {
+  if ($('lives').children.length !== sim.kit.lives) $('lives').innerHTML = charm.repeat(sim.kit.lives);
   [...$('lives').children].forEach((e, i) => e.classList.toggle('gone', i >= sim.lives));
 }
 const learnt = store.get('learnt') || {};
@@ -311,19 +322,23 @@ function toMenu() {
   stage.reset();
   pickWeather(monsoon);
   $('menu').hidden = false;
-  $('hud').hidden = $('card').hidden = true;
+  $('hud').hidden = $('card').hidden = $('garage').hidden = true;
+  dress();
+  $('wallet').textContent = rupees(garage.s.cash);
   const b = store.get('best');
+  $('how').hidden = !!b; // after a first shift the tips on the road are enough
   $('best').textContent = b ? `Best shift ${rupees(b)}` : '';
 }
 function start() {
   sound.start();
-  sim = new Sim((e, d) => on[e]?.(d), undefined, weather());
+  sim = new Sim((e, d) => on[e]?.(d), undefined, weather(), garage.kit());
+  dress();
   stage.reset();
   speech = null;
   tipT = 0;
   touches.clear();
   $('pops').replaceChildren();
-  $('menu').hidden = $('card').hidden = true;
+  $('menu').hidden = $('card').hidden = $('garage').hidden = true;
   $('hud').hidden = false;
   lives();
   mode = 'run';
@@ -340,11 +355,13 @@ function card(title, sub, stats, button) {
   $('mute').textContent = sound.muted ? 'Turn sound on' : 'Turn sound off';
   $('quit').textContent = mode === 'pause' ? 'End this shift' : 'Back to the start';
   $('perf').textContent = [perf.text(), sound.status()].filter(Boolean).join(', ');
+  $('tuneup').hidden = mode === 'pause';
   $('card').hidden = false;
 }
 function pause() {
   if (mode !== 'run') return;
   mode = 'pause';
+  store.set('pending', sim.money);
   release();
   sound.pause();
   card('Chai break', 'The meter is waiting for you.', [['Earned so far', rupees(sim.money)]], 'Keep driving');
@@ -354,12 +371,14 @@ function results() {
   const best = store.get('best') || 0,
     record = sim.money > best;
   if (record) store.set('best', sim.money);
+  bank(sim.money);
   const s = sim.stats;
   card(
     record ? 'New best shift!' : 'Shift over',
     record ? 'Chai is on you tonight.' : `Out of lucky charms. Your best is ${rupees(best)}.`,
     [
       ['Earned', rupees(sim.money)],
+      ['In your wallet', rupees(garage.s.cash)],
       ['Passengers delivered', s.fares],
       ['Close shaves', s.shaves],
       ['Chai turbos', s.turbos],
@@ -387,6 +406,7 @@ $('quit').onclick = () => {
   if (mode === 'pause') {
     sound.resume();
     if (sim.money > (store.get('best') || 0)) store.set('best', sim.money);
+    bank(sim.money);
   }
   toMenu();
 };
@@ -396,6 +416,106 @@ document.addEventListener('visibilitychange', () => {
     sound.pause();
   } else if (mode !== 'pause') sound.resume();
 });
+
+// ---------- garage
+function bank(money) {
+  garage.bank(money);
+  store.set('pending', 0);
+}
+const wearing = () => ({
+  ride: RIDES.find((r) => r.id === garage.s.ride) || RIDES[0],
+  paint: PAINTS.find((p) => p.id === garage.s.paint) || PAINTS[0],
+});
+/** Show a rickshaw and paint, by default the ones in use. */
+function dress(ride = wearing().ride, paint = wearing().paint) {
+  stage.setRide(ride.id, paint);
+}
+let tab = 'ride',
+  look = {}; // what is being looked at, which may not be bought yet
+function openGarage() {
+  if (mode !== 'garage') {
+    mode = 'garage';
+    sim = new Sim(undefined, undefined, 0);
+    sim.cars = [];
+    sim.coins = [];
+    stage.reset();
+  }
+  look = wearing();
+  $('menu').hidden = $('hud').hidden = $('card').hidden = true;
+  $('garage').hidden = false;
+  shelf();
+}
+const el = (tag, props = {}, ...kids) => {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...kids);
+  return e;
+};
+/** A price button that says what is missing instead of just refusing. */
+function buy(price, act, done) {
+  const short = price - garage.s.cash,
+    b = el('button', { className: 'price', disabled: short > 0, textContent: rupees(price) });
+  if (short > 0) b.append(el('small', { textContent: rupees(short) + ' more' }));
+  b.onclick = () => {
+    if (!act()) return;
+    sound.paid();
+    done?.();
+    shelf();
+  };
+  return b;
+}
+function shelf() {
+  dress(look.ride, look.paint);
+  $('cash').textContent = rupees(garage.s.cash);
+  for (const b of $('tabs').children) b.setAttribute('aria-pressed', b.dataset.tab === tab);
+  const list = $('shelf');
+  if (tab === 'upgrade') {
+    list.replaceChildren(
+      ...UPGRADES.map((u) => {
+        const l = garage.level(u.id),
+          pips = el('i', { className: 'pips' }, ...u.prices.map((_, i) => el('b', { className: i < l ? 'on' : '' })));
+        return el(
+          'li',
+          {},
+          el('div', {}, el('strong', { textContent: u.name }), pips, el('p', { textContent: u.does })),
+          l < u.prices.length ? buy(u.prices[l], () => garage.upgrade(u)) : el('span', { className: 'have', textContent: 'Full' }),
+        );
+      }),
+    );
+    return;
+  }
+  list.replaceChildren(
+    ...(tab === 'ride' ? RIDES : PAINTS).map((x) => {
+      const mine = garage.owns(tab, x.id),
+        using = garage.s[tab] === x.id,
+        row = el('li', { className: look[tab] === x ? 'seen' : '' }),
+        show = el('button', { className: 'show' });
+      if (tab === 'paint') show.append(el('i', { className: 'dab', style: `background:${x.body || 'conic-gradient(#0d8a4a 33%,#ffc21f 0 66%,#e6195f 0)'}` }));
+      show.append(el('span', {}, el('strong', { textContent: x.name }), x.perk ? el('p', { textContent: x.perk }) : ''));
+      show.onclick = () => {
+        look[tab] = x;
+        if (mine && !using) garage.choose(tab, x);
+        shelf();
+      };
+      row.append(
+        show,
+        mine
+          ? el('span', { className: 'have', textContent: using ? 'In use' : 'Yours' })
+          : buy(x.price, () => garage.choose(tab, x), () => (look[tab] = x)),
+      );
+      return row;
+    }),
+  );
+}
+for (const b of $('tabs').children)
+  b.onclick = () => {
+    tab = b.dataset.tab;
+    look = wearing(); // stop trying on what was not bought
+    shelf();
+    $('shelf').scrollTop = 0;
+  };
+$('shop').onclick = $('tuneup').onclick = openGarage;
+$('back').onclick = toMenu;
+$('drive').onclick = start;
 
 // ---------- controls. Any finger can steer, even one that is holding a button.
 const touches = new Map(),
@@ -519,7 +639,7 @@ function tick(real) {
     sim.weather -= 8 * dt;
     sim.vx = Math.cos(sim.t * 0.7) * 0.35;
     sim.x = Math.sin(sim.t * 0.7) * 0.5;
-  } else sim.v = 0;
+  } else sim.v = 0; // over, or standing in the garage
   stage.render(sim, dt, mode);
   if (mode === 'run' || mode === 'over') hud(dt);
   sound.drive(sim.v, mode === 'run', (sim.gas || sim.turbo > 0) && !sim.braking);
