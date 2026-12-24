@@ -2,7 +2,8 @@
 import { Stage } from './stage.js';
 import { Sim, ZONE, MONSOON_START } from './sim.js';
 import { Sound } from './sound.js';
-import { RIDERS } from './riders.js';
+import { LOOKS } from './looks.js';
+import { CITIES, cityById } from './cities.js';
 import { Garage, RIDES, PAINTS, UPGRADES, account } from './garage.js';
 
 window.loading = true;
@@ -31,6 +32,7 @@ const sound = new Sound();
 const garage = new Garage(store.get('garage') || { cash: store.get('best') || 0 }, (s) => store.set('garage', s));
 let stage,
   sim,
+  city = cityById(store.get('city')),
   mode = 'load', // load, menu, run, pause, over
   level = 0;
 
@@ -40,6 +42,10 @@ async function fonts() {
     ['Baloo', 'baloo-latin', 'U+0000-00FF,U+2000-206F,U+2605'],
     ['Baloo', 'baloo-latin-ext', 'U+0100-02AF,U+20A0-20C0'],
     ['Baloo', 'baloo-devanagari', 'U+0900-097F'],
+    // each city's own script, for its shop signs
+    ['Baloo', 'baloo-kannada', 'U+0C80-0CF3'],
+    ['Baloo', 'baloo-tamil', 'U+0B82-0BFA'],
+    ['Baloo', 'baloo-bengali', 'U+0980-09FE'],
     ['Bungee', 'bungee-latin', 'U+0000-00FF,U+2000-206F'],
     ['Bungee', 'bungee-latin-ext', 'U+0100-02AF,U+20A0-20C0'],
   ];
@@ -65,7 +71,7 @@ async function boot() {
   stage = new Stage($('view'));
   bank(store.get('pending')); // a shift that was cut short by closing the page
   const now = wearing();
-  await stage.build(step, now.ride.id, now.paint);
+  await stage.build(step, now.ride.id, now.paint, city.id);
   account(garage, (saved) => {
     garage.load(saved);
     store.set('garage', garage.s);
@@ -76,13 +82,38 @@ async function boot() {
   fit();
   window.addEventListener('resize', fit);
   toMenu();
+  await lights(step);
+  window.ready = true;
+  requestAnimationFrame(frame);
+}
+async function lights(step) {
   await step('Switching on the lamps');
   stage.warmUp(sim);
   stage.render(sim, 0.016, 'menu');
-  window.ready = true;
   $('go').disabled = false;
   $('go').textContent = 'Start driving';
-  requestAnimationFrame(frame);
+}
+/** Drive to another city. Tapping a second one while the first is still loading goes there next. */
+let wanted = null;
+async function travel(to) {
+  wanted = to;
+  signpost(to);
+  if (mode !== 'menu' || to === city) return;
+  mode = 'load';
+  $('shop').disabled = $('go').disabled = true;
+  const step = async (s) => {
+    $('go').textContent = `${s} in ${wanted.name}…`;
+    await paint();
+  };
+  while (city !== wanted) {
+    city = wanted;
+    await stage.visit(city.id, step);
+  }
+  store.set('city', city.id);
+  toMenu();
+  await lights(step);
+  $('shop').disabled = false;
+  if (wanted !== city) travel(wanted);
 }
 function fit() {
   stage.resize(window.innerWidth, window.innerHeight, level);
@@ -126,11 +157,11 @@ function teach(key, text, secs) {
   tip(text, secs);
 }
 
-const SHAVES = ['Close shave!', 'Mast!', 'Ek dum smooth!', 'Jhakaas!'];
+const any = (a) => a[(Math.random() * a.length) | 0];
 const on = {
   coin: () => sound.coin(),
   toot: () => sound.horn(false),
-  horn({ moved, grumpy, cow }) {
+  horn({ moved, grumpy, tram, cow }) {
     sound.horn(true);
     stage.honk();
     if (moved) {
@@ -138,7 +169,7 @@ const on = {
       return;
     }
     if (cow) pop('Moo.', 'She has the right of way', 'holy');
-    else if (grumpy) pop('POM POM!', 'Buses do not care', '');
+    else if (grumpy) pop('POM POM!', tram ? 'Trams move for nobody' : 'Buses do not care', '');
     else pop('POM POM!');
   },
   chaiReady() {
@@ -158,7 +189,7 @@ const on = {
   toss({ cash }) {
     sound.toss();
     stage.shake = 0.5;
-    pop(['Hato hato!', 'Side please!', 'Dhishoom!'][(Math.random() * 3) | 0], `+₹${cash}`, 'cool');
+    pop(any(city.words.toss), `+₹${cash}`, 'cool');
   },
   cowStop() {
     sound.bell();
@@ -172,7 +203,7 @@ const on = {
   parted: ({ n, cash }) => pop('POM POM!', `${n > 1 ? 'Traffic parted' : 'Side please'}  +₹${cash}`, 'good'),
   shave({ cash, combo, super: s, racing }) {
     sound.shave(combo);
-    pop(s ? 'Baal baal bache!' : SHAVES[combo % SHAVES.length], `+₹${cash}${racing ? ', double for speed' : ''}`, s ? 'cool' : '');
+    pop(s ? 'Baal baal bache!' : city.words.shaves[combo % city.words.shaves.length], `+₹${cash}${racing ? ', double for speed' : ''}`, s ? 'cool' : '');
     if (sim.rider?.who.likes.shave) say(sim.rider.who.say.shave || '');
   },
   mood({ what, up }) {
@@ -187,7 +218,7 @@ const on = {
     sound.crash();
     stage.crash();
     lives();
-    pop(kind === 'cow' ? 'Sorry, Gau Mata!' : ['Dhadaam!', 'Arre yaar!', 'Oh teri!'][(Math.random() * 3) | 0], 'Lost a lucky charm', 'bad');
+    pop(kind === 'cow' ? 'Sorry, Gau Mata!' : any(city.words.crash), 'Lost a lucky charm', 'bad');
   },
   blessing({ healed, car }) {
     sound.bell();
@@ -209,7 +240,7 @@ const on = {
     $('face').src = stage.faces[r.who.id];
     $('dest').textContent = r.who.to;
     say(r.who.hint, 5);
-    pop(r.who.to, `${rupees(r.fare)} plus tip${r.rain ? ', rain rate' : ''}`, 'good');
+    pop(r.who.to, `${rupees(r.fare)} plus tip${r.wild ? (city.rules.fog ? ', fog rate' : ', rain rate') : ''}`, 'good');
   },
   hurry(r) {
     say(r.who.say.hurry, 4);
@@ -316,9 +347,30 @@ function pickWeather(on) {
 }
 $('sunset').onclick = () => pickWeather(false);
 $('monsoon').onclick = () => pickWeather(true);
+const best = () => store.get('best' + (city.id === 'mumbai' ? '' : '-' + city.id)) || 0;
+const setBest = (money) => store.set('best' + (city.id === 'mumbai' ? '' : '-' + city.id), money);
+/** Show which city is chosen, before it has loaded. */
+function signpost(c) {
+  $('city').textContent = c.name;
+  $('twist').textContent = c.twist;
+  $('monsoon').textContent = c.nights;
+  for (const b of $('cities').children) b.setAttribute('aria-pressed', b.dataset.city === c.id);
+}
+$('cities').replaceChildren(
+  ...CITIES.map((c) => {
+    const b = document.createElement('button');
+    b.textContent = c.name;
+    b.dataset.city = c.id;
+    b.onclick = () => travel(c);
+    return b;
+  }),
+);
+signpost(city);
 function toMenu() {
   mode = 'menu';
-  sim = new Sim(undefined, undefined, weather());
+  signpost(city);
+  sim = new Sim(undefined, undefined, 0, undefined, city);
+  sim.s = LOOKS[city.id].menu; // wait beside something worth looking at
   sim.cars = [];
   sim.coins = [];
   stage.reset();
@@ -327,13 +379,13 @@ function toMenu() {
   $('hud').hidden = $('card').hidden = $('garage').hidden = true;
   dress();
   $('wallet').textContent = rupees(garage.s.cash);
-  const b = store.get('best');
-  $('how').hidden = !!b; // after a first shift the tips on the road are enough
-  $('best').textContent = b ? `Best shift ${rupees(b)}` : '';
+  const b = best();
+  $('how').hidden = !!store.get('best') || garage.s.cash > 0; // after a first shift the tips on the road are enough
+  $('best').textContent = b ? `Best shift in ${city.name} ${rupees(b)}` : '';
 }
 function start() {
   sound.start();
-  sim = new Sim((e, d) => on[e]?.(d), undefined, weather(), garage.kit());
+  sim = new Sim((e, d) => on[e]?.(d), undefined, weather(), garage.kit(), city);
   dress();
   stage.reset();
   speech = null;
@@ -370,14 +422,14 @@ function pause() {
 }
 function results() {
   if (mode !== 'over') return;
-  const best = store.get('best') || 0,
-    record = sim.money > best;
-  if (record) store.set('best', sim.money);
+  const old = best(),
+    record = sim.money > old;
+  if (record) setBest(sim.money);
   bank(sim.money);
   const s = sim.stats;
   card(
     record ? 'New best shift!' : 'Shift over',
-    record ? 'Chai is on you tonight.' : `Out of lucky charms. Your best is ${rupees(best)}.`,
+    record ? 'Chai is on you tonight.' : `Out of lucky charms. Your best in ${city.name} is ${rupees(old)}.`,
     [
       ['Earned', rupees(sim.money)],
       ['In your wallet', rupees(garage.s.cash)],
@@ -407,7 +459,7 @@ $('mute').onclick = () => {
 $('quit').onclick = () => {
   if (mode === 'pause') {
     sound.resume();
-    if (sim.money > (store.get('best') || 0)) store.set('best', sim.money);
+    if (sim.money > best()) setBest(sim.money);
     bank(sim.money);
   }
   toMenu();
@@ -437,7 +489,7 @@ let tab = 'ride',
 function openGarage() {
   if (mode !== 'garage') {
     mode = 'garage';
-    sim = new Sim(undefined, undefined, 0);
+    sim = new Sim(undefined, undefined, 0, undefined, city);
     sim.cars = [];
     sim.coins = [];
     stage.reset();
@@ -627,7 +679,7 @@ function frame(now) {
   tick(real);
 }
 function tick(real) {
-  if (mode === 'pause') return;
+  if (mode === 'pause' || mode === 'load') return;
   const dt = clamp(real, 0, 0.05);
   if (mode === 'run') {
     if (real < 5) perf.tick(real);
@@ -649,7 +701,7 @@ function tick(real) {
   sound.drive(sim.v, mode === 'run', (sim.gas || sim.turbo > 0) && !sim.braking);
   sound.rain(mode === 'run' || mode === 'over' ? sim.rain : 0);
 }
-window.game = { tick, sound, garage, get sim() { return sim; }, get stage() { return stage; }, RIDERS };
+window.game = { tick, sound, garage, get sim() { return sim; }, get stage() { return stage; }, get city() { return city; }, travel: (id) => travel(cityById(id)) };
 boot().catch((e) => {
   console.error(e);
   window.fail(e.message);

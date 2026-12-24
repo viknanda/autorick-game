@@ -1,6 +1,6 @@
 // The rules of the game, with no graphics in here. Everything moves in metres per second,
 // so it plays the same on a 60 Hz and a 120 Hz screen.
-import { RIDERS } from './riders.js';
+import { cityById } from './cities.js';
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const ss = (a, b, x) => {
@@ -26,13 +26,17 @@ export const KINDS = {
   car: { hw: 0.86, hl: 1.98, want: 8 },
   auto: { hw: 0.72, hl: 1.4, want: 7.5 },
   scooter: { hw: 0.36, hl: 0.9, want: 9 },
+  cycle: { hw: 0.55, hl: 1.25, want: 4.5 },
   bus: { hw: 1.17, hl: 4.2, want: 6.5, big: true },
   truck: { hw: 1.12, hl: 3.25, want: 6, big: true },
+  tram: { hw: 1.15, hl: 6.9, want: 6.5, big: true },
   cow: { hw: 0.62, hl: 1.2, want: 0 },
 };
 
 export class Sim {
-  constructor(emit = () => {}, random = Math.random, weather = 0, kit = {}) {
+  constructor(emit = () => {}, random = Math.random, weather = 0, kit = {}, city = cityById('mumbai')) {
+    this.city = city;
+    this.rules = city.rules;
     this.kit = { ...KIT, ...kit };
     this.weather = weather; // how far into the weather loop this shift starts
     this.emit = emit;
@@ -75,7 +79,7 @@ export class Sim {
     return clamp(this.s / 3200);
   }
   get cruise() {
-    return 17 + 7 * this.hard;
+    return 17 + 7 * this.hard + this.rules.cruise;
   }
   /** Speed we are heading for: holding the throttle adds about 35 km/h. */
   get target() {
@@ -87,6 +91,13 @@ export class Sim {
     return ss(750, 1050, q) * (1 - ss(2650, 3000, q));
   }
   get rain() {
+    return this.rules.fog ? 0 : this.wild;
+  }
+  get fog() {
+    return this.rules.fog ? this.wild : 0;
+  }
+  /** How bad the weather is, whatever kind this city gets. */
+  get wild() {
     const q = (this.s + this.weather) % WEATHER_LOOP;
     return ss(950, 1150, q) * (1 - ss(2350, 2600, q));
   }
@@ -131,14 +142,22 @@ export class Sim {
     return c;
   }
   spawnRow(s) {
+    const alone = (c) => this.cars.some((o) => o !== c && !o.fly && (o.kind === 'tram' ? c.big : c.kind === 'tram' && o.big) && Math.abs(o.s - c.s) < 45);
+    if (this.s > 60 && this.rand() < this.rules.trams) {
+      // a tram has the middle lane to itself, with nothing big beside it, so there is always a way past
+      const c = this.add('tram', 0, s + 7);
+      c.x = c.toX = 0;
+      if (this.cars.some((o) => o !== c && this.blocks(c, o, 6)) || alone(c)) this.cars.pop();
+      else return (this.lastRow = c);
+    }
     const n = this.rand() < 0.35 + 0.4 * this.hard ? 2 : 1,
       lanes = [0, 1, 2].sort(() => this.rand() - 0.5).slice(0, n);
     let row = null;
     for (const l of lanes) {
-      const big = l !== 1 && this.s > 150 && this.rand() < 0.38,
-        kind = big ? this.pick(['bus', 'truck']) : this.pick(['taxi', 'taxi', 'car', 'auto', 'scooter', 'scooter']);
+      const big = l !== 1 && this.s > 150 && this.rand() < this.rules.bigShare,
+        kind = big ? this.pick(this.rules.big) : this.pick(this.rules.mix);
       const c = this.add(kind, LANES[l], s + this.rand() * 5);
-      if (this.cars.some((o) => o !== c && this.blocks(c, o, 5))) this.cars.pop();
+      if (this.cars.some((o) => o !== c && this.blocks(c, o, 5)) || alone(c)) this.cars.pop();
       else row = c;
     }
     this.lastRow = row || { s };
@@ -155,7 +174,7 @@ export class Sim {
     }
   }
   spawn() {
-    const gap = 33 - 14 * this.hard + 4 * this.rain; // wet roads need a little more room
+    const gap = (33 - 14 * this.hard) * this.rules.gap + 4 * this.wild; // wet and foggy roads need a little more room
     if (this.s + SPAWN - this.lastRow.s > gap) this.spawnRow(this.s + SPAWN + this.rand() * 6);
     if (this.s > this.nextCoins - 120) {
       this.spawnCoins(this.nextCoins);
@@ -164,20 +183,20 @@ export class Sim {
     if (this.s > this.nextPuddle - SPAWN + 20) {
       // decided where the puddle will lie, so the road is already wet when you get there
       const q = (this.nextPuddle + this.weather) % WEATHER_LOOP;
-      if (q > 1080 && q < 2550) this.puddles.push({ id: this.id++, s: this.nextPuddle, x: this.pick(LANES) + (this.rand() - 0.5), hw: 1.15, hl: 1.7, hit: false });
+      if (!this.rules.fog && q > 1080 && q < 2550) this.puddles.push({ id: this.id++, s: this.nextPuddle, x: this.pick(LANES) + (this.rand() - 0.5), hw: 1.15, hl: 1.7, hit: false });
       this.nextPuddle += 45 + this.rand() * 50;
     }
     if (this.s > this.nextCow - SPAWN) {
       const s = this.nextCow;
-      if (!this.stop || Math.abs(this.stop.s - s) > 45) this.add('cow', this.rand() < 0.5 ? 3.1 : 0.2, s);
-      this.nextCow += 420 + this.rand() * 200;
+      if (!this.stop || Math.abs(this.stop.s - s) > 45) this.add('cow', this.rand() < 0.5 || this.rules.trams ? 3.1 : 0.2, s);
+      this.nextCow += (420 + this.rand() * 200) / this.rules.cows;
     }
     if (!this.stop && !this.rider && this.s > this.nextStop - 150) {
       if (!this.queue.length) {
-        this.queue = RIDERS.map((_, i) => i).sort(() => this.rand() - 0.5);
+        this.queue = this.city.riders.map((_, i) => i).sort(() => this.rand() - 0.5);
         if (!this.stats.fares) this.queue.push(0); // the first ride is always the same friendly one
       }
-      this.stop = { type: 'pickup', s: Math.max(this.nextStop, this.s + 125), who: RIDERS[this.queue.pop()] };
+      this.stop = { type: 'pickup', s: Math.max(this.nextStop, this.s + 125), who: this.city.riders[this.queue.pop()] };
       this.emit('waiting', this.stop);
     }
   }
@@ -197,17 +216,19 @@ export class Sim {
     this.horn = 0;
     let moved = 0,
       grumpy = false,
-      cow = false;
+      cow = false,
+      tram = false;
     for (const c of this.cars) {
       const ds = c.s - this.s;
       if (c.fly || ds < 0 || ds > this.kit.reach + c.hl || Math.abs(c.x - this.x) > c.hw + PLAYER.hw + 0.9) continue;
       if (c.kind === 'cow') cow = true;
       else if (c.big) {
         grumpy = true;
-        c.toX = Math.sign(c.x) * 4.05; // a bus only shuffles over a little
+        if (c.kind === 'tram') tram = true;
+        else c.toX = Math.sign(c.x) * 4.05; // a bus only shuffles over a little
       } else if (this.yieldTo(c)) moved++;
     }
-    this.emit('horn', { moved, grumpy, cow });
+    this.emit('horn', { moved, grumpy, tram, cow });
     if (moved) {
       this.stats.parted += moved;
       this.earn(5 * moved);
@@ -376,7 +397,7 @@ export class Sim {
     this.stats.shaves++;
     this.stats.best = Math.max(this.stats.best, this.combo);
     const racing = this.racing, // flat out pays double
-      cash = (super_ ? 10 : 5) * Math.min(this.combo, 10) * (racing ? 2 : 1);
+      cash = Math.round((super_ ? 10 : 5) * Math.min(this.combo, 10) * (racing ? 2 : 1) * this.rules.shaves);
     this.earn(cash);
     this.emit('shave', { cash, combo: this.combo, super: super_, racing, side: Math.sign(c.x - this.x) });
     this.feel('shave');
@@ -469,8 +490,8 @@ export class Sim {
       mood: 0.65,
       dist,
       time: (dist / (this.cruise * 0.78) + 7) * who.patience * this.kit.patience,
-      fare: Math.round((40 + dist * 0.12) * who.pays * (1 + 0.5 * this.rain)),
-      rain: this.rain > 0.5,
+      fare: Math.round((40 + dist * 0.12) * who.pays * (1 + 0.5 * this.wild)),
+      wild: this.wild > 0.5,
     };
     this.rider.total = this.rider.time;
     this.stop = { type: 'drop', s: this.s + dist, who };

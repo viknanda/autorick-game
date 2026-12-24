@@ -1,7 +1,9 @@
 // Everything you see: turns the state of the Sim into a moving 3D picture.
-import { THREE, M, bake, box, mat, patch, twin, project, bend, clamp, damp, lerp, ss, night, wet, lamp, cyl } from './core.js';
-import { makeAuto, makeTaxi, makeBus, makeTruck, makeScooter, makeCow, makePerson, coinG } from './models.js';
-import { World, softSpot } from './world.js';
+import { THREE, M, bake, box, mat, patch, twin, project, bend, clamp, damp, lerp, ss, night, wet, lamp, cyl, setBook } from './core.js';
+import { makeAuto, makeTaxi, makeAmbassador, makeBus, makeTram, makeTruck, makeScooter, makeCycle, makeCow, makePerson, coinG } from './models.js';
+import { LOOKS } from './looks.js';
+import { World } from './world.js';
+import { softSpot } from './street.js';
 import { RIDERS } from './riders.js';
 import { ZONE } from './sim.js';
 
@@ -111,6 +113,7 @@ export class Stage {
     this.camD = 7.6;
     this.tilt = 0;
     this.used = new Map();
+    this.spare = {};
   }
   /** Put the player in this rickshaw. Each one is built the first time it is shown. */
   setRide(ride, paint = {}) {
@@ -126,21 +129,16 @@ export class Stage {
     this.underglow = ride === 'neon';
     this.flames?.forEach((f) => this.auto.add(f));
   }
-  async build(step, ride, paint) {
-    await step('Laying the road');
-    this.world = new World(this.scene, this.renderer);
+  async build(step, ride, paint, city) {
     await step('Parking the taxis');
     const one = (g) => bake(g);
     this.models = {
-      taxi: [one(makeTaxi())],
-      car: [one(makeTaxi('#e8ebee', '#ffffff', false)), one(makeTaxi('#1976d2', '#1976d2', false)), one(makeTaxi('#c62828', '#c62828', false))],
       scooter: [one(makeScooter()), one(makeScooter('#ef5350', '#1e88e5', '#66bb6a')), one(makeScooter('#ffb300', '#d32f2f', '#7e57c2'))],
-      bus: [one(makeBus()), one(makeBus('#c2185b'))],
       truck: [one(makeTruck())],
       cow: [one(makeCow())],
     };
     await step('Decorating rickshaws');
-    this.models.auto = ['truck', 'royal', 'neon'].map((k) => one(makeAuto(k)));
+    this.autos = ['truck', 'royal', 'neon'].map((k) => one(makeAuto(k)));
     this.rides = {};
     this.setRide(ride, paint);
     await step('Calling the passengers');
@@ -152,8 +150,36 @@ export class Stage {
         return [r.id, p];
       }),
     );
+    await this.visit(city, step);
     this.buildEffects();
     this.portraits();
+  }
+  /** Leave the city we are in, if any, and build this one: its streets and its traffic. */
+  async visit(city, step) {
+    await step('Laying the road');
+    this.world?.dispose();
+    for (const set of Object.values(this.local || {})) for (const m of set) m.traverse((o) => o.isMesh && o.geometry.dispose());
+    for (const m of [...this.used.values(), ...Object.values(this.spare || {}).flat()]) this.scene.remove(m);
+    this.used.clear();
+    this.spare = {};
+    setBook('city');
+    this.world = new World(this.scene, this.renderer, city);
+    await step('Waking up the traffic');
+    const { taxi: t, bus, auto } = LOOKS[city],
+      own = { plate: t.plate },
+      one = (g) => bake(g);
+    this.local = {
+      taxi: [t.shape === 'ambassador' ? makeAmbassador(t) : makeTaxi(t.body, t.top, true, t)],
+      car: [['#e8ebee'], ['#1976d2'], ['#c62828']].map(([c]) => makeTaxi(c, c === '#e8ebee' ? '#ffffff' : c, false, own)),
+      bus: bus.map(makeBus),
+      cycle: [makeCycle(), makeCycle('#1e88e5', '#ffb300')],
+      tram: LOOKS[city].rails ? [makeTram()] : [],
+    };
+    Object.assign(this.models, this.local);
+    if (auto) this.local.auto = [one(makeAuto('classic', auto))];
+    // your colourful colleagues are everywhere, but most rickshaws wear the city's colours
+    this.models.auto = auto ? [this.local.auto[0], this.autos[0], this.local.auto[0], this.autos[1]] : this.autos;
+    setBook('game');
   }
   buildEffects() {
     const S = this.scene,
@@ -327,7 +353,7 @@ export class Stage {
     const S = this.scene,
       extra = new THREE.Group(),
       was = [];
-    for (const set of Object.values(this.models)) for (const m of set) extra.add(twin(m));
+    for (const set of Object.values(this.models)) for (const m of new Set(set)) extra.add(twin(m));
     extra.add(...this.world.everything());
     S.add(extra);
     this.render(sim, 0.001, 'run');
@@ -389,7 +415,7 @@ export class Stage {
     }
   }
   /** Sunset to monsoon night. n: darkness, r: rain, both 0 to 1. */
-  mood(n, r, dt, mode) {
+  mood(n, r, dt, mode, haze = 0) {
     night.value = n;
     wet.value = r;
     if (r > 0.6 && (this.nextBolt -= dt) < 0) {
@@ -406,7 +432,7 @@ export class Stage {
     this.sun.intensity = lerp(3.1, 0.75, n) + f * 1.5;
     this.rim.color.lerpColors(DAY.rim, NIGHT.rim, n);
     this.rim.intensity = lerp(1.4, 0.9, n);
-    this.world.mood(n);
+    this.world.mood(n, haze);
     // By night the lamps wash the sun's shadows out, so stop drawing them: that is half the work of a frame.
     const dark = this.shadows ? 1 - ss(0.5, 0.95, n) : 0;
     this.sun.shadow.intensity = dark;
@@ -516,7 +542,6 @@ export class Stage {
     if (m) return m;
     const set = this.models[c.kind],
       key = c.kind + ((c.look * set.length) | 0);
-    this.spare ||= {};
     m = this.spare[key]?.pop() || twin(set[(c.look * set.length) | 0]);
     m.userData.key = key;
     m.visible = true;
@@ -529,8 +554,8 @@ export class Stage {
       a = this.auto,
       z = -sim.s,
       d = this.dummy;
-    this.mood(sim.night, sim.rain, mode === 'over' ? 0 : dt, mode);
-    this.world.update(sim.s, t, dt);
+    this.mood(sim.night, sim.rain, mode === 'over' ? 0 : dt, mode, sim.fog);
+    this.world.update(sim.s, t, mode === 'menu' ? 130 : 14);
 
     // the rickshaw
     const slow = clamp(sim.v / 8);
@@ -717,7 +742,7 @@ export class Stage {
       const an = 3.55 + Math.sin(t * 0.22) * 0.32;
       c.fov = 46;
       c.position.set(sim.x + Math.sin(an) * 7.6, 1.7, z + Math.cos(an) * 7.6);
-      c.lookAt(sim.x, 0.55 + 0.4 * wide, z);
+      c.lookAt(sim.x, 0.4 + 0.55 * wide, z);
       bend.value.set(0, 0);
     } else if (mode === 'garage') {
       // the panel covers the lower half, so look low to lift the rickshaw above it

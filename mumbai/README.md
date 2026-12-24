@@ -1,12 +1,18 @@
-# AutoRick 2.0: Mumbai (playable prototype)
+# AutoRick 2.0 (playable prototype)
 
-A 3D version of AutoRick, kept apart from the live game in the folder above. No build step:
-serve this folder over HTTP and open `index.html`, for example `npx serve mumbai`.
+A 3D version of AutoRick, kept apart from the live game in the folder above. It has
+five cities: Mumbai, Delhi, Bengaluru, Chennai and Kolkata (the folder is still called `mumbai`, where it began).
+No build step: serve this folder over HTTP and open `index.html`, for example `npx serve mumbai`.
 
 - `js/sim.js` the rules: driving, traffic, horn, combos, passengers, chai turbo, weather and puddles. No graphics, so it can be run and tested in Node.
 - `js/garage.js` rickshaws, paint and upgrades: prices, what they do, and saving.
 - `js/riders.js` who you pick up, what they like and what they say.
-- `js/world.js`, `js/models.js` the street and everything on it, all modelled in code.
+- `js/cities.js` what makes each city play differently: traffic, weather, passengers and what people shout.
+- `js/looks.js` how each city looks: colours, shops, sky, vehicles and the order its streets and landmarks come in.
+- `js/landmarks.js` the sights, one function per 48 m block; `js/street.js` the buildings, trees and carts between them.
+- `js/world.js` sky, road and the endless loop of blocks; `js/models.js` vehicles and people. All modelled in code.
+- To add a city, add an entry to `cities.js` and `looks.js` with the same id, and any new blocks to `landmarks.js`.
+  Only one city is on the graphics chip at a time: `Stage.visit()` throws the old one away first.
 - `js/stage.js` camera, lights, effects and picture quality levels.
 - `js/main.js`, `style.css` touch controls and the on-screen display.
 - `js/sound.js`, `audio/groove.wav` live sound effects and the original music loop. `audio/silence.wav` plays along

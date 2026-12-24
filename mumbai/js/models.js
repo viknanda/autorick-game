@@ -737,7 +737,7 @@ export function makeAuto(skinName = 'classic', paintwork = {}) {
 function winStrip() {
   return mat('#1c2a35', { roughness: 0.1, metalness: 0.3 });
 }
-export function makeTaxi(col = '#17181b', top = '#ffc21f', sign = true) {
+export function makeTaxi(col = '#17181b', top = '#ffc21f', sign = true, { plate = 'MH 01 BK 9024', stripe } = {}) {
   const S = new THREE.Group(),
     b = paint(col),
     t = paint(top),
@@ -769,6 +769,7 @@ export function makeTaxi(col = '#17181b', top = '#ffc21f', sign = true) {
   [-1, 1].forEach((s) => {
     S.add(M(box(0.05, 0.6, 0.08, 0.02), t, s * 0.7, 1.16, 0.22, 0, 0, s * 0.13));
     S.add(M(box(0.05, 0.06, 2.3, 0.02), t, s * 0.8, 0.9, 0.2));
+    if (stripe) S.add(M(box(0.03, 0.13, 3.3, 0), mat(stripe), s * 0.83, 0.66, 0));
     S.add(
       M(
         box(0.36, 0.13, 0.05, 0.02),
@@ -797,7 +798,8 @@ export function makeTaxi(col = '#17181b', top = '#ffc21f', sign = true) {
   });
   S.add(M(box(1.6, 0.1, 0.1, 0.03), ch, 0, 0.45, 1.98));
   S.add(M(box(1.6, 0.1, 0.1, 0.03), ch, 0, 0.45, -1.98));
-  S.add(M(box(0.5, 0.12, 0.02, 0), tmat(label('MH 01 BK 9024', { bg: '#ffd21a', fg: '#111' })), 0, 0.6, 2.0));
+  S.add(M(box(0.5, 0.12, 0.02, 0), tmat(label(plate, { bg: '#ffd21a', fg: '#111' })), 0, 0.6, 2.0));
+  if (stripe) S.add(M(box(1.2, 0.1, 0.03, 0), mat(stripe), 0, 0.8, 1.97));
   if (sign)
     S.add(
       M(
@@ -810,17 +812,17 @@ export function makeTaxi(col = '#17181b', top = '#ffc21f', sign = true) {
     );
   return bake(S);
 }
-export function makeBus(col = '#d3202f') {
+export function makeBus({ col, side, route, single }) {
   const S = new THREE.Group(),
     b = paint(col),
     cr = paint('#fff0cf'),
     gl = winStrip();
-  const H = 4.1;
+  const H = single ? 2.75 : 4.1;
   S.add(M(box(2.3, H - 0.5, 8.4, 0.16), b, 0, H / 2 + 0.25, 0));
   S.add(M(box(2.34, 0.13, 8.44, 0.05), cr, 0, 2.28, 0));
   S.add(M(box(2.2, 0.12, 8.2, 0.05), cr, 0, H + 0.02, 0));
   [-1, 1].forEach((s) => {
-    for (let f = 0; f < 2; f++)
+    for (let f = 0; f < (single ? 1 : 2); f++)
       for (let i = 0; i < 7; i++)
         S.add(M(box(0.05, 0.72, 0.94, 0.04), gl, s * 1.14, 1.72 + f * 1.62, -3.4 + i * 1.13));
     S.add(
@@ -833,7 +835,7 @@ export function makeBus(col = '#d3202f') {
             c.fillStyle = '#7a0f1c';
             c.font = '800 50px Baloo';
             c.textAlign = 'center';
-            c.fillText('MUMBAI DARSHAN  ★  चलो मुंबई  ★  SEE THE CITY', 512, 50);
+            c.fillText(side, 512, 50, 980);
           }),
         ),
         s * 1.165,
@@ -859,14 +861,14 @@ export function makeBus(col = '#d3202f') {
       ),
     );
   });
-  S.add(M(box(1.7, 0.75, 0.05, 0.05), gl, 0, 3.34, 4.2));
-  S.add(M(box(1.5, 0.8, 0.05, 0.05), gl, 0, 1.75, 4.2));
+  if (!single) S.add(M(box(1.7, 0.75, 0.05, 0.05), gl, 0, 3.34, 4.2), M(box(1.9, 0.9, 0.05, 0.05), gl, 0, 3.3, -4.2));
+  S.add(M(box(1.5, 0.8, 0.05, 0.05), gl, 0, single ? 1.72 : 1.75, 4.2));
   S.add(
     M(
       box(2.0, 0.36, 0.04, 0),
-      tmat(label('302  DADAR', { bg: '#10130f', fg: '#ffb21a', border: '#333' }), { emissive: '#553300' }),
+      tmat(label(route, { bg: '#10130f', fg: '#ffb21a', border: '#333' }), { emissive: '#553300' }),
       0,
-      2.62,
+      single ? 2.42 : 2.62,
       4.215,
     ),
   );
@@ -874,8 +876,115 @@ export function makeBus(col = '#d3202f') {
   S.add(
     M(box(1.3, 0.26, 0.02, 0), tmat(label('KEEP DISTANCE', { bg: '#ffd23f', fg: '#7a0f1c' })), 0, 0.98, 4.22),
   );
-  S.add(M(box(1.9, 0.9, 0.05, 0.05), gl, 0, 3.3, -4.2));
   S.add(M(box(1.9, 1, 0.05, 0.05), gl, 0, 1.75, -4.2));
+  return bake(S);
+}
+/** The old Kolkata taxi: round in every direction. */
+export function makeAmbassador({ body, stripe, plate }) {
+  const S = new THREE.Group(),
+    b = paint(body),
+    gl = winStrip(),
+    ch = chrome(),
+    round = (k) => (x, y, z) => [x * (1 - k * ss(0.75, 1.5, y)) * (1 - 0.13 * ss(1.2, 2, Math.abs(z))), y, z];
+  const low = curveShape([
+    ['m', -1.8, 0.34],
+    ['l', 1.8, 0.34],
+    ['q', 2.02, 0.5, 1.9, 0.78],
+    ['q', 1.7, 1.02, 0.95, 1.0],
+    ['l', -1.1, 1.0],
+    ['q', -1.75, 1.0, -1.93, 0.66],
+    ['l', -1.92, 0.42],
+  ]);
+  S.add(M(warp(exX(low, 1.66, 0.12), round(0)), b));
+  const cab = curveShape([
+    ['m', 0.86, 0.95],
+    ['q', 0.55, 1.5, 0.15, 1.56],
+    ['l', -0.55, 1.56],
+    ['q', -1.05, 1.5, -1.3, 0.95],
+  ]);
+  S.add(M(warp(exX(cab, 1.44, 0.1), round(0.2)), b));
+  S.add(M(box(0.98, 0.3, 0.05, 0.05), gl, 0, 1.28, 1.08, -0.55));
+  S.add(M(box(1.04, 0.32, 0.05, 0.05), gl, 0, 1.27, -0.67, 0.6));
+  for (const s of [-1, 1]) {
+    for (const z of [-0.18, 0.5]) S.add(M(box(0.04, 0.27, 0.54, 0.04), gl, s * 0.64, 1.25, z, 0, 0, s * 0.18));
+    S.add(M(box(0.03, 0.1, 3.1, 0), mat(stripe), s * 0.835, 0.72, 0));
+    S.add(M(sph(0.36, 14, 8), b, s * 0.66, 0.72, -1.3), M(sph(0.34, 14, 8), b, s * 0.66, 0.68, 1.35)); // wings
+    S.add(M(cyl(0.12, 0.12, 0.1), mat('#fff', { emissive: '#ffeec0', emissiveIntensity: 1 }), s * 0.62, 0.78, -1.86, Math.PI / 2));
+    S.add(M(box(0.13, 0.26, 0.06, 0.03), mat('#c40d08', { emissive: '#e00804', emissiveIntensity: 1.2 }), s * 0.68, 0.72, 1.74));
+    for (const z of [-1.2, 1.2]) {
+      const w = wheel(0.31, 0.2);
+      w.position.set(s * 0.72, 0.31, z);
+      S.add(w);
+    }
+  }
+  for (const z of [-1.95, 1.95]) S.add(M(box(1.5, 0.11, 0.1, 0.03), ch, 0, 0.44, z));
+  for (let i = -3; i <= 3; i++) S.add(M(box(0.05, 0.3, 0.04, 0), ch, i * 0.1, 0.7, -1.93));
+  S.add(M(box(0.5, 0.12, 0.02, 0), tmat(label(plate, { bg: '#ffd21a', fg: '#111' })), 0, 0.6, 1.93));
+  S.add(M(box(0.5, 0.17, 0.16, 0.04), tmat(label('TAXI', { bg: '#1d3f8f', fg: '#fff', w: 200 })), 0, 1.66, -0.1));
+  return bake(S);
+}
+/** A Kolkata tram: two old wooden cars on rails. */
+export function makeTram() {
+  const S = new THREE.Group(),
+    cream = paint('#f6ead0'),
+    blue = paint('#1f5fa8'),
+    grey = mat('#7c858d', { roughness: 0.6 }),
+    dark = mat('#26262a'),
+    gl = winStrip();
+  for (const [z, n] of [[-3.45, 0], [3.45, 1]]) {
+    S.add(M(box(2.2, 1.35, 6.4, 0.2), blue, 0, 1.2, z));
+    S.add(M(box(2.2, 1.25, 6.4, 0.16), cream, 0, 2.45, z));
+    S.add(M(box(2.0, 0.26, 6.1, 0.12), grey, 0, 3.15, z));
+    S.add(M(box(1.7, 0.4, 5, 0), dark, 0, 0.42, z));
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < 6; i++) S.add(M(box(0.05, 0.72, 0.74, 0.03), gl, s * 1.1, 2.4, z - 2.4 + i * 0.96));
+      S.add(M(box(0.02, 0.12, 6.2, 0), mat('#ffd23f'), s * 1.11, 1.72, z));
+      for (const q of [-1.6, 1.6]) S.add(M(cyl(0.36, 0.36, 0.12, 14), grey, s * 0.72, 0.36, z + q, 0, 0, Math.PI / 2));
+    }
+    for (const e of [-1, 1]) {
+      S.add(M(box(1.6, 0.8, 0.05, 0.04), gl, 0, 2.42, z + e * 3.2));
+      if ((e < 0) === !n) S.add(M(box(1.5, 0.3, 0.05, 0), tmat(label('5  SHYAMBAZAR', { bg: '#10130f', fg: '#ffb21a', border: '#333' })), 0, 3.02, z + e * 3.22));
+    }
+  }
+  S.add(M(box(0.3, 0.2, 0.9, 0), dark, 0, 0.7, 0));
+  const back = 6.68;
+  S.add(M(box(1.5, 0.34, 0.03, 0), tmat(label('I STOP FOR NOBODY', { bg: '#ffd23f', fg: '#1d3f8f' })), 0, 1.3, back));
+  for (const s of [-1, 1]) S.add(M(box(0.2, 0.2, 0.05, 0.03), mat('#c40d08', { emissive: '#e00804', emissiveIntensity: 1.3 }), s * 0.9, 0.85, back));
+  // pantograph and the pole that reaches for the wire
+  S.add(M(cyl(0.03, 0.03, 2.4, 6), dark, 0, 4.1, -2.6, 0.75));
+  S.add(M(box(1.2, 0.06, 0.1, 0), dark, 0, 4.98, -1.78));
+  return bake(S);
+}
+/** A cycle rickshaw with its hood up. */
+export function makeCycle(col = '#d81b60', shirt = '#4fc3f7') {
+  const S = new THREE.Group(),
+    dark = mat('#26262a', { roughness: 0.6 }),
+    c = paint(col),
+    sk = mat(skin),
+    sh = mat(shirt, { roughness: 0.8 }),
+    trousers = mat('#5d4037', { roughness: 0.9 });
+  const spoked = (x, z) => {
+    S.add(M(new THREE.TorusGeometry(0.33, 0.03, 6, 18), dark, x, 0.36, z, 0, Math.PI / 2));
+    for (let i = 0; i < 3; i++) S.add(M(cyl(0.01, 0.01, 0.64, 4), mat('#c9ced3'), x, 0.36, z, i * 1.047));
+  };
+  spoked(0, -0.95);
+  for (const s of [-1, 1]) spoked(s * 0.48, 0.55);
+  S.add(M(cyl(0.025, 0.025, 1.3, 6), c, 0, 0.62, -0.35, Math.PI / 2 - 0.12));
+  S.add(M(cyl(0.02, 0.02, 0.75, 6), c, 0, 0.72, -0.85, 0.2), M(cyl(0.018, 0.018, 0.5, 6), dark, 0, 1.08, -0.78, 0, 0, Math.PI / 2));
+  S.add(M(box(0.86, 0.36, 0.7, 0.05), c, 0, 0.72, 0.55), M(box(0.8, 0.12, 0.55, 0.05), mat('#fff3d6'), 0, 0.95, 0.5));
+  // the hood, in painted segments
+  for (let i = 0; i < 5; i++) {
+    const a = -0.15 + i * 0.42;
+    S.add(M(box(0.9, 0.36, 0.03, 0), mat(i % 2 ? '#ffd23f' : col, { roughness: 0.8 }), 0, 1.28 + Math.sin(a + 0.4) * 0.45, 0.42 + Math.cos(a + 0.4) * 0.5, -a - 0.4 + 0.3));
+  }
+  S.add(M(box(0.8, 0.26, 0.02, 0), tmat(label('SLOW IS ALSO SPEED', { bg: '#1465b8', fg: '#ffe14d', border: '#ffd23f' })), 0, 0.74, 0.92));
+  S.add(M(box(0.12, 0.07, 0.03, 0), mat('#c40d08', { emissive: '#e00804', emissiveIntensity: 1.3 }), 0, 0.5, 0.92));
+  // the driver, standing on the pedals
+  S.add(M(new THREE.CapsuleGeometry(0.16, 0.36, 4, 10), sh, 0, 1.36, -0.3, -0.35), M(sph(0.15, 14, 10), sk, 0, 1.82, -0.46), M(sph(0.158, 12, 6), mat('#17100c'), 0, 1.86, -0.43));
+  for (const s of [-1, 1]) {
+    S.add(M(new THREE.CapsuleGeometry(0.05, 0.42, 4, 8), sh, s * 0.21, 1.32, -0.58, 1.0));
+    S.add(M(new THREE.CapsuleGeometry(0.07, 0.5, 4, 8), trousers, s * 0.11, 0.82, -0.34 + s * 0.1, s * 0.3));
+  }
   return bake(S);
 }
 export function makeTruck() {

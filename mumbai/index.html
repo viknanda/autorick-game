@@ -2,15 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>AutoRick 2.0: Mumbai</title>
-<meta name="claude:search" content="AutoRick 2.0 is a playable 3D rickshaw driving game set on a sunset Mumbai street. Drag to steer through traffic, brake to pick up passengers, honk to part the cars and collect fares and tips. Bright truck-art colours, an endless runner and arcade taxi game.">
+<title>AutoRick 2.0</title>
+<meta name="claude:search" content="AutoRick 2.0 is a playable 3D rickshaw driving game set in five Indian cities: Mumbai, Delhi, Bengaluru, Chennai and Kolkata. Drag to steer through traffic, brake to pick up passengers, honk to part the cars and collect fares and tips. Bright truck-art colours, an endless runner and arcade taxi game.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#2a1648">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">{"imports":{"three":"./vendor/three.min.js"}}</script>
 </head>
 <body>
-<canvas id="view" aria-label="A rickshaw on a Mumbai street"></canvas>
+<canvas id="view" aria-label="A rickshaw on a busy city street"></canvas>
 <div id="shade"></div>
 
 <div id="hud" hidden>
@@ -44,9 +44,11 @@
 </div>
 
 <main id="menu" class="sheet">
-  <h1><span class="logo"><em>AUTO</em><em>RICK</em></span><small>Mumbai</small></h1>
+  <h1><span class="logo"><em>AUTO</em><em>RICK</em></span><small id="city">Mumbai</small></h1>
   <div class="foot">
     <p id="best"></p>
+    <div id="cities" class="when" role="group" aria-label="City"></div>
+    <p id="twist"></p>
     <div class="when" role="group" aria-label="When to drive"><button id="sunset">Sunset</button><button id="monsoon">Monsoon night</button></div>
     <button id="go" class="big" disabled>Loading…</button>
     <button id="shop" class="second">Garage <b id="wallet"></b></button>

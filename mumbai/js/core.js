@@ -110,6 +110,19 @@ export const paint = (c) => mat(c, { roughness: 0.28, metalness: 0.15 });
 
 const PAGE = 2048;
 const pages = [];
+let book = 'game';
+/** Pictures drawn from now on belong to this book, so that a city's can be thrown away when you leave it. */
+export function setBook(name) {
+  book = name;
+}
+export function dropBook(name) {
+  for (let i = pages.length - 1; i >= 0; i--) {
+    if (pages[i].book !== name) continue;
+    pages[i].texture.dispose();
+    pages[i].material.dispose();
+    pages.splice(i, 1);
+  }
+}
 function newPage(lit) {
   const size = lit ? 1024 : PAGE;
   const canvas = document.createElement('canvas');
@@ -117,7 +130,7 @@ function newPage(lit) {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
-  const p = { lit, size, canvas, texture, ctx: canvas.getContext('2d'), shelves: [], y: 0 };
+  const p = { book, lit, size, canvas, texture, ctx: canvas.getContext('2d'), shelves: [], y: 0 };
   p.material = patch(
     new THREE.MeshStandardMaterial({
       map: texture,
@@ -139,7 +152,7 @@ export function tex(w, h, draw, scale = 0.6, lit = false) {
     pad = 4;
   for (let i = 0; ; i++) {
     const p = pages[i] || newPage(lit);
-    if (p.lit !== lit) continue;
+    if (p.lit !== lit || p.book !== book) continue;
     const PAGE = p.size;
     let s = p.shelves.find((q) => q.h >= H && q.h < H * 1.4 + 8 && q.x + W + pad <= PAGE);
     if (!s && p.y + H + pad <= PAGE) {

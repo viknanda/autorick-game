@@ -113,6 +113,9 @@ h1 small { display: table; margin: 4px auto 0; padding: 5px 18px 3px; border-rad
 .when { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 4px; padding: 4px; border-radius: 16px; background: var(--glass); }
 .when button { min-height: 44px; border-radius: 13px; background: none; font-size: 17px; }
 .when [aria-pressed='true'] { background: #fff; color: var(--plum); }
+#cities { display: flex; margin: 0; border-radius: 16px 16px 0 0; }
+#cities button { flex: auto; padding: 0; font-size: min(15px, 3.9vw); }
+#twist { margin-bottom: 6px; padding: 0 8px 6px; border-radius: 0 0 16px 16px; background: var(--glass); color: var(--cream); font-size: min(15px, 3.9vw); }
 .foot ul { list-style: none; padding: 11px 16px; border-radius: 18px; background: var(--glass); text-align: left; font-size: 16px; }
 .foot li + li { margin-top: 3px; }
 .foot li b { color: var(--gold); }
