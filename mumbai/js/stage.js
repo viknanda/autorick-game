@@ -553,7 +553,7 @@ export class Stage {
     this.used.set(c.id, m);
     return m;
   }
-  render(sim, dt, mode, honking = false) {
+  render(sim, dt, mode, honking = false, lean = 0) {
     const t = (this.time = (this.time || 0) + dt),
       a = this.auto,
       z = -sim.s,
@@ -675,7 +675,7 @@ export class Stage {
     this.rim.target.position.set(sim.x, 0, z);
     this.renderer.render(this.scene, this.cam);
     if (mode === 'run' || mode === 'over') {
-      this.lock = this.bars.update(sim, dt, honking);
+      this.lock = this.bars.update(sim, dt, honking, lean);
       this.bars.render(this.renderer, this);
     }
   }

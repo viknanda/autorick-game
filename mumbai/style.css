@@ -76,13 +76,23 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 #bars { position: absolute; left: 50%; width: 0; height: 0; pointer-events: none; will-change: transform; }
 #bars > * { position: absolute; padding: 0; background: none; }
 #bars button { pointer-events: auto; border-radius: 40px; }
-#brake, #gas { font: 400 21px/1 Bungee, sans-serif; }
-#brake span, #gas span, #horn span { position: absolute; left: 50%; top: 50%; translate: -50% -50%; -webkit-text-stroke: 5px #1d0f3a; paint-order: stroke fill; }
-#gas span { font-size: 27px; }
-#gas.on span { color: #ffe14d; }
-#brake.on span { color: #ff9a86; }
-#brake::before { content: ''; position: absolute; inset: var(--ring); border-radius: 34px; border: 5px solid #ff4a32; background: rgba(255, 74, 50, 0.35); box-shadow: 0 0 22px 6px rgba(255, 74, 50, 0.8); opacity: 0; }
-#brake.call::before { animation: beat 0.45s infinite alternate; }
+#left, #right { font: 400 17px/1 Bungee, sans-serif; }
+#left span, #right span, #horn span { position: absolute; left: 50%; top: 50%; translate: -50% -50%; -webkit-text-stroke: 5px #1d0f3a; paint-order: stroke fill; }
+#left span, #right span { display: flex; align-items: center; gap: 3px; }
+#left svg, #right svg { width: 30px; height: 30px; overflow: visible; fill: var(--gold); stroke: #1d0f3a; stroke-width: 5; stroke-linejoin: round; paint-order: stroke fill; }
+#left.on span, #right.on span { color: #ffe14d; }
+#left.on svg, #right.on svg { fill: #fff; transform: scale(1.25); }
+#left::before, #right::before { content: ''; position: absolute; inset: var(--ring); border-radius: 34px; border: 5px solid var(--glow, #ff4a32); background: color-mix(in srgb, var(--glow, #ff4a32) 35%, transparent); box-shadow: 0 0 22px 6px var(--glow, #ff4a32); opacity: 0; }
+#left.call::before, #right.call::before { animation: beat 0.45s infinite alternate; }
+#left.try, #right.try { --glow: #ffc62e; }
+#left.try::before, #right.try::before { animation: beat 0.45s infinite alternate; }
+/* what the pedal is doing, under the dial */
+#pedal { left: 0; top: var(--under); translate: -50% 0; min-width: 84px; padding: 3px 9px 1px !important; border-radius: 11px; background: var(--glass) !important; font-size: 13px; line-height: 1.25; text-align: center; white-space: nowrap; }
+#pedal.go { background: #1fa850 !important; }
+#pedal.ease { background: #c26a00 !important; }
+#pedal.stop { background: #d92c18 !important; }
+#pedal.want { animation: want 0.45s infinite alternate; }
+@keyframes want { to { background: #d92c18; box-shadow: 0 0 16px 5px rgba(255, 74, 50, 0.85); } }
 @keyframes beat { from { opacity: 0.25; } to { opacity: 1; } }
 #horn { font-size: 17px; }
 #horn svg { position: absolute; left: 50%; top: 50%; width: 72px; translate: -50% -50%; transform: rotate(-90deg); fill: none; stroke: rgba(29, 15, 58, 0.55); stroke-width: 8; }
@@ -129,6 +139,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 #window { flex: 1; min-height: 0; width: min(100%, 540px); margin-top: 10px; display: flex; align-items: flex-end; justify-content: center; }
 #how { width: 100%; margin: 0 12px 34px; padding: 8px 12px; border: 14px solid; border-image: var(--leaf) 20 fill / 20px; list-style: none; color: #3d0a36; font-size: 16px; line-height: 1.25; }
 #how li + li { margin-top: 5px; }
+#how button { min-height: 44px; margin-top: 2px; padding: 3px 14px 0; border-radius: 12px; background: var(--deep); color: var(--ivory); }
 #how b { color: var(--madder); }
 .foot { flex: none; width: min(100%, 420px); text-align: center; }
 .plate { width: fit-content; min-width: 210px; margin: -25px auto 0; padding: 0 12px; border: 11px solid; border-image: var(--plate) 20 fill / 20px; color: #ffe2a0; font: 400 25px/1.15 Rozha, Georgia, serif; white-space: nowrap; }
@@ -175,6 +186,14 @@ dl { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; margin-botto
 dd { margin: 0; text-align: right; color: var(--gold); font-variant-numeric: tabular-nums; }
 .plain { min-height: 44px; padding: 0 16px; background: none; text-decoration: underline; text-underline-offset: 3px; }
 #perf { margin-top: 6px; font-size: 14px; color: #c9b8e6; }
+#ask { justify-content: center; background: rgba(29, 15, 58, 0.78); }
+#ask svg { display: block; width: 200px; margin: 12px auto 4px; fill: none; stroke: var(--gold); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+#ask .phone { transform: translate(110px, 62px); fill: #fff; stroke: none; animation: tip 2.8s ease-in-out infinite; }
+#ask .glass { fill: #e6195f; }
+#ask .fwd { stroke: #4be07a; }
+#ask .back { stroke: #ff6b57; }
+@keyframes tip { 0%, 50%, 100% { transform: translate(110px, 62px) rotate(0); } 25% { transform: translate(110px, 62px) rotate(26deg); } 75% { transform: translate(110px, 62px) rotate(-26deg); } }
+#ask p { margin-bottom: 14px; font-size: 18px; color: var(--cream); text-wrap: balance; }
 /* ---------- garage */
 .second { width: 100%; min-height: 50px; margin-bottom: 12px; border-radius: 16px; background: #37d3f5; color: var(--plum); font-size: 19px; box-shadow: 0 5px 0 #1784a3; }
 .second b { margin-left: 6px; padding: 2px 9px; border-radius: 9px; background: var(--plum); color: #fff; font-variant-numeric: tabular-nums; }
@@ -211,6 +230,6 @@ dd { margin: 0; text-align: right; color: var(--gold); font-variant-numeric: tab
   #tip { top: 160px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  #lives svg, #brake.call::before, #bars #chai.full { animation: none; }
-  #brake.call::before { opacity: 1; }
+  #lives svg, #left::before, #right::before, #pedal.want, #bars #chai.full, #ask .phone { animation: none !important; }
+  #left.call::before, #right.call::before, #left.try::before, #right.try::before { opacity: 1; }
 }

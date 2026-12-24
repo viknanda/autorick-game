@@ -1,4 +1,4 @@
-// The handlebar you hold while driving: a throttle to twist, a brake lever, a bulb horn and a
+// The handlebar you hold while driving: two grips to press for left and right, a throttle that twists, a brake lever, a bulb horn and a
 // speedometer. It is drawn over the street in a small scene of its own, where one unit is one
 // CSS pixel and (0, 0) is the middle of the dial, so that main.js can lay touch areas over it.
 import { THREE, M, bake, box, mat, paint, patch, cyl, sph, clamp, lerp, damp, night } from './core.js';
@@ -74,7 +74,7 @@ export class Bars {
     this.key.position.set(-2, 5, 4);
     this.scene.add(this.hemi, this.key);
     this.mat = skin();
-    this.angle = this.twist = this.squeeze = this.squash = this.needle = 0;
+    this.angle = this.twist = this.squeeze = this.squash = this.needle = this.tip = 0;
 
     const root = new THREE.Group();
     root.scale.setScalar(UNIT);
@@ -106,7 +106,7 @@ export class Bars {
     this.dial.add(this.pointer);
     add(this.pointer, M(box(0.66, 0.075, 0.03, 0), mat('#e5322d', { emissive: '#e5322d', emissiveIntensity: 0.5 }), 0.36, 0, 0), M(cyl(0.12, 0.12, 0.08, 18), black, 0, 0, 0.02, Math.PI / 2));
 
-    // right hand: the throttle, green for go and orange at speed
+    // right hand: it twists as you speed up, and turns orange when you are really moving
     this.right = new THREE.Group();
     this.left = new THREE.Group();
     this.turn.add(this.right, this.left);
@@ -120,7 +120,7 @@ export class Bars {
       if (stripe) for (const a of [0.15, 1.0, 1.85]) parts.push(M(box(88, 5, 4, 0), mat(stripe, { roughness: 0.4 }), 0, Math.sin(a) * 19.5, Math.cos(a) * 19.5, -a));
       return parts;
     };
-    this.go = add(this.throttle, ...grip('#13933f', '#c9ffd2'));
+    this.go = add(this.throttle, ...grip('#26262d', '#ffcf4a'));
     this.fast = add(this.throttle, ...grip('#ff7a12', '#ffe14d'));
 
     // left hand: the brake
@@ -209,17 +209,19 @@ export class Bars {
     this.cables.add(this.own(g));
   }
   /** Follow the driving. Returns how far the bar has turned, clockwise, in radians. */
-  update(sim, dt, honking) {
+  update(sim, dt, honking, lean = 0) {
     const ease = (k, to, rate) => (this[k] += (to - this[k]) * damp(rate, dt));
     // where the thumb is asking to go, and how fast we are already going there
     const ask = clamp((sim.tx - sim.x) * 3.2 + sim.vx * 0.35, -6, 6) / 6;
     ease('angle', (LIFT / this.at.half) * Math.sin((ask * Math.PI) / 2), 13);
-    ease('twist', sim.turbo > 0 ? 1.25 : sim.gas ? 1 : 0, 16);
+    ease('twist', sim.turbo > 0 ? 1.25 : sim.gas ? 0.35 + 0.65 * sim.push : 0, 16);
+    ease('tip', clamp(lean / 18, -1, 1), 14);
     ease('squeeze', sim.braking ? 1 : 0, 22);
     ease('squash', honking ? 1 : 0, 26);
     ease('needle', clamp((sim.v * 3.6) / 140), 9);
     const a = this.angle;
-    this.turn.rotation.set(0.12, a * 1.1, -a, 'ZXY');
+    this.turn.rotation.set(0.12 - this.tip * 0.3, // tips with the phone
+      a * 1.1, -a, 'ZXY');
     this.throttle.rotation.x = this.twist * 0.95;
     this.fast.visible = sim.racing || sim.turbo > 0;
     this.go.visible = !this.fast.visible;

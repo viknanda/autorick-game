@@ -49,6 +49,8 @@ export class Sim {
     this.tx = 0;
     this.braking = false;
     this.gas = false;
+    this.push = 1; // how far the throttle is open while gas is on
+    this.ease = 0; // 1: foot off the pedal, rolling slowly
     this.chai = 0; // how full the glass is
     this.turbo = 0; // seconds of chai turbo left
     this.skid = 0; // seconds of sliding after a puddle
@@ -81,9 +83,9 @@ export class Sim {
   get cruise() {
     return 17 + 7 * this.hard + this.rules.cruise;
   }
-  /** Speed we are heading for: holding the throttle adds about 35 km/h. */
+  /** Speed we are heading for: full throttle adds about 35 km/h. */
   get target() {
-    return this.cruise + (this.turbo > 0 ? 22 : this.gas ? this.kit.go : 0);
+    return this.cruise + (this.turbo > 0 ? 22 : this.gas ? this.kit.go * this.push : -this.cruise * 0.55 * this.ease);
   }
   // The sun sets, the monsoon rolls in, the rain passes and it is evening again.
   get night() {

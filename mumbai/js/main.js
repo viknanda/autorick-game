@@ -5,6 +5,7 @@ import { Sim, ZONE, MONSOON_START } from './sim.js';
 import { Sound } from './sound.js';
 import { LOOKS } from './looks.js';
 import { CITIES, cityById } from './cities.js';
+import { Tilt } from './tilt.js';
 import { drawArch } from './arch.js';
 import { Garage, RIDES, PAINTS, UPGRADES, account } from './garage.js';
 
@@ -32,6 +33,14 @@ const store = {
 const sound = new Sound();
 // Players from before the garage opened start with the money from their best shift.
 const garage = new Garage(store.get('garage') || { cash: store.get('best') || 0 }, (s) => store.set('garage', s));
+const tilt = new Tilt();
+// how to brake, in words, for whichever controls are in use
+const how = {
+  get brake() {
+    return tilt.state === 'on' ? 'tip the phone back' : 'hold both sides';
+  },
+};
+let kerb = false; // close enough to a passenger stop to brake for it
 let stage,
   sim,
   city = cityById(store.get('city')),
@@ -83,6 +92,7 @@ async function boot() {
   stage = new Stage($('view'));
   bank(store.get('pending')); // a shift that was cut short by closing the page
   const now = wearing();
+  tilt.look();
   await stage.build(step, now.ride.id, now.paint, city.id);
   account(garage, (saved) => {
     garage.load(saved);
@@ -140,16 +150,19 @@ function layBars() {
     top = L.flat ? 44 : 52;
   const put = (id, x, y, w, h) => Object.assign($(id).style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
   $('bars').style.top = innerHeight - L.up + 'px';
-  put('brake', -side, -top, side - inner, top + L.up + 100);
-  put('gas', inner, -top, side - inner, top + L.up + 100);
+  put('left', -side, -top, side - inner, top + L.up + 100);
+  put('right', inner, -top, side - inner, top + L.up + 100);
   const y = L.flat ? 68 : 82;
   put('horn', -L.gripX - L.grip / 2 + 36 - 44, -y - 42, 96, 82);
   put('chai', L.gripX - 24, -y - 38, 70, 70);
   // words sit on the grips, not in the middle of the larger touch areas
-  for (const [id, x] of [['brake', side - L.gripX], ['gas', L.gripX - inner]]) Object.assign($(id).firstElementChild.style, { left: x + 'px', top: top + 'px' });
+  for (const [id, x] of [['left', side - L.gripX], ['right', L.gripX - inner]]) Object.assign($(id).firstElementChild.style, { left: x + 'px', top: top + 'px' });
   $('horn').lastElementChild.style.left = $('horn').firstElementChild.style.left = '44px';
   const pad = (side - L.gripX - L.grip / 2 - 6) | 0;
-  $('brake').style.setProperty('--ring', `10px ${((side - inner) - pad - L.grip - 12) | 0}px ${L.up + 72}px ${pad}px`);
+  const over = (side - inner - pad - L.grip - 12) | 0;
+  $('left').style.setProperty('--ring', `10px ${over}px ${L.up + 72}px ${pad}px`);
+  $('right').style.setProperty('--ring', `10px ${pad}px ${L.up + 72}px ${over}px`);
+  $('pedal').style.setProperty('--under', L.dial + (L.flat ? 0 : 9) + 'px');
 }
 /** Fit the palace arch to the space the start screen leaves, and point the camera through it. */
 function frameMenu() {
@@ -352,14 +365,18 @@ function hud(dt) {
   }
   $('call').hidden = !(st && st.type === 'pickup');
   if (st && st.type === 'pickup')
-    $('calltext').textContent = away > Math.max(40, sim.v * 1.9) ? `Waiting on the left, ${Math.ceil(away / 10) * 10} m` : 'Pull in left and hold the brake';
-  const close = st && away < Math.max(40, sim.v * 1.9) && away > -ZONE.half && sim.hold <= 0;
-  $('brake').classList.toggle('call', !!close && !sim.braking);
+    $('calltext').textContent = away > Math.max(40, sim.v * 1.9) ? `Waiting on the left, ${Math.ceil(away / 10) * 10} m` : `Pull in left and ${how.brake}`;
+  const close = (kerb = !!st && away < Math.max(40, sim.v * 1.9) && away > -ZONE.half && sim.hold <= 0);
+  for (const id of ['left', 'right']) $(id).classList.toggle('call', close && !sim.braking && tilt.state !== 'on' && sim.x < 0.5);
+  const p = $('pedal'),
+    [word, look] = sim.braking ? ['Braking', 'stop'] : sim.turbo > 0 ? ['Chai turbo!', 'go'] : sim.gas ? [sim.v < sim.target - 1.5 ? 'Speeding up' : 'Full speed', 'go'] : sim.ease > 0.05 ? ['Easing off', 'ease'] : ['Cruising', ''];
+  p.textContent = close && !sim.braking && tilt.state === 'on' ? 'Tip back' : word;
+  p.className = close && !sim.braking ? 'want' : look;
   if (st && away < Math.max(60, sim.v * 3) && away > 0) {
-    if (st.type === 'pickup') teach('pickup', 'Move to the left lane and hold the brake to pick them up', 5);
+    if (st.type === 'pickup') teach('pickup', `Move to the left lane, then ${how.brake}`, 5);
     else teach('drop', 'Green bay: stop there to drop them off', 5);
   }
-  if (close && sim.v < 0.5 && sim.x >= ZONE.x) tip('Too far from the kerb. Let go of the brake and steer left', 0.6);
+  if (close && sim.v < 0.5 && sim.x >= ZONE.x) tip('Too far from the kerb. Stop braking and turn left', 0.6);
 
   // bubble follows its person through the curve of the road
   const b = $('bubble');
@@ -420,7 +437,7 @@ function toMenu() {
   stage.reset();
   pickWeather(monsoon);
   $('menu').hidden = false;
-  $('hud').hidden = $('bars').hidden = $('card').hidden = $('garage').hidden = true;
+  $('hud').hidden = $('bars').hidden = $('ask').hidden = $('card').hidden = $('garage').hidden = true;
   help(false);
   frameMenu();
   sound.play('title');
@@ -436,14 +453,16 @@ function start() {
   stage.reset();
   speech = null;
   tipT = 0;
+  kerb = false;
   touches.clear();
   $('pops').replaceChildren();
-  $('menu').hidden = $('card').hidden = $('garage').hidden = true;
+  $('menu').hidden = $('ask').hidden = $('card').hidden = $('garage').hidden = true;
   $('hud').hidden = $('bars').hidden = false;
   lives();
   mode = 'run';
   perf.start();
-  teach('bars', 'Hold the right grip to go. Slide your thumb to steer', 6);
+  tilt.centre();
+  lesson = learnt.sides ? null : practice();
 }
 function card(title, sub, stats, button) {
   $('title').textContent = title;
@@ -453,6 +472,8 @@ function card(title, sub, stats, button) {
   );
   $('again').textContent = button;
   $('mute').textContent = sound.muted ? 'Turn sound on' : 'Turn sound off';
+  $('pedals').hidden = tilt.state === 'none';
+  $('pedals').textContent = tilt.state === 'on' ? 'Turn tilt off' : 'Turn tilt on';
   $('quit').textContent = mode === 'pause' ? 'End this shift' : 'Back to the start';
   $('perf').textContent = [perf.text(), sound.status()].filter(Boolean).join(', ');
   $('tuneup').hidden = mode === 'pause';
@@ -488,10 +509,49 @@ function results() {
     'Drive again',
   );
 }
-$('go').onclick = start;
+/** Start driving, asking about tilt first if this phone can do it and the player has not said. */
+async function ready() {
+  if (tilt.state === 'none' || tilt.state === 'on' || store.get('tilt') === 'off') return start();
+  // a page that has just been opened may only listen after a tap, so a player who said yes is not asked again here
+  if (store.get('tilt') === 'on' && tilt.state === 'ready') {
+    await tilt.start();
+    return start();
+  }
+  sound.wake();
+  $('garage').hidden = $('card').hidden = true;
+  $('menu').hidden = $('ask').hidden = false;
+}
+$('yes').onclick = async () => {
+  store.set('tilt', 'on'); // before asking, because claude.ai reloads the page after a yes
+  $('yes').disabled = true;
+  await tilt.start();
+  $('yes').disabled = false;
+  start();
+};
+$('no').onclick = () => {
+  store.set('tilt', 'off');
+  start();
+};
+$('pedals').onclick = async () => {
+  if (tilt.state === 'on') {
+    tilt.off(true);
+    store.set('tilt', 'off');
+  } else {
+    store.set('tilt', 'on');
+    await tilt.start();
+  }
+  const can = tilt.state !== 'none';
+  $('pedals').textContent = !can ? 'Tilt is not available here' : tilt.state === 'on' ? 'Turn tilt off' : 'Turn tilt on';
+};
+$('practise').onclick = (e) => {
+  delete learnt.sides;
+  ready();
+};
+$('go').onclick = ready;
 $('pause').onclick = pause;
 $('again').onclick = () => {
-  if (mode !== 'pause') return start();
+  if (mode !== 'pause') return ready();
+  tilt.centre();
   $('card').hidden = true;
   sound.resume();
   perf.gap();
@@ -519,6 +579,7 @@ function tuneButton() {
   $('tune').setAttribute('aria-label', on ? 'Turn sound off' : 'Turn sound on');
 }
 function help(show) {
+  $('how-speed').innerHTML = tilt.state === 'none' || store.get('tilt') === 'off' ? '<b>Hold both sides</b> to brake.' : '<b>Tip</b> forward for speed, back to brake.';
   $('how').hidden = !show;
   $('help').setAttribute('aria-expanded', show);
   $('help').textContent = show ? 'Got it' : 'How to play';
@@ -638,58 +699,125 @@ for (const b of $('tabs').children)
   };
 $('shop').onclick = $('tuneup').onclick = openGarage;
 $('back').onclick = toMenu;
-$('drive').onclick = start;
+$('drive').onclick = ready;
 
-// ---------- controls. Any finger can steer, even one that is holding a button.
-const touches = new Map(),
+// ---------- controls. Thumbs steer: hold the left or right half of the screen, the grips included.
+// Speed comes from tipping the phone. Where that is not possible the rickshaw speeds up by itself.
+// Holding both sides always brakes.
+const touches = new Map(), // finger to side: -1 left, 1 right, 0 on a button
   keys = new Set();
+let both = 0, // seconds that both sides have been held
+  settle = 0, // after a two-thumb brake, the thumb that lifts last is not steering
+  newest = 0, // the side pressed most recently
+  heading = 0,
+  bite = 0; // how hard we are turning: gentle at first, so that a tap is a nudge
 function release() {
   touches.clear();
   keys.clear();
   sim.braking = sim.gas = false;
-  $('brake').classList.remove('on');
-  $('gas').classList.remove('on');
-  $('horn').classList.remove('on');
+  both = settle = heading = 0;
+  for (const id of ['left', 'right', 'horn']) $(id).classList.remove('on');
 }
-function pedals() {
-  const gas = [...touches.values()].some((t) => t.gas) || keys.has('ArrowUp') || keys.has('w');
-  if (gas && !sim.gas && mode === 'run') sound.rev();
-  sim.gas = gas;
-  $('gas').classList.toggle('on', gas);
-  sim.braking = [...touches.values()].some((t) => t.brake) || keys.has('ArrowDown') || keys.has('s');
-  $('brake').classList.toggle('on', sim.braking);
+function control(dt) {
+  const held = [...touches.values()],
+    L = held.includes(-1) || keys.has('ArrowLeft') || keys.has('a'),
+    R = held.includes(1) || keys.has('ArrowRight') || keys.has('d');
+  $('left').classList.toggle('on', L);
+  $('right').classList.toggle('on', R);
+  if (L && R) both += dt;
+  else {
+    if (both > 0.12) settle = 0.18;
+    both = 0;
+  }
+  settle -= dt;
+  const pinch = both > 0.12, // swapping thumbs overlaps for a moment: that is not braking
+    dir = pinch || settle > 0 ? 0 : L && R ? newest : R - L;
+  const on = tilt.state === 'on',
+    was = sim.gas;
+  sim.braking = pinch || keys.has('ArrowDown') || keys.has('s') || (on && tilt.brake);
+  const up = keys.has('ArrowUp') || keys.has('w');
+  sim.gas = !sim.braking && (up || (on ? tilt.gas : true));
+  sim.push = up ? 1 : on ? tilt.push : 0.7;
+  sim.ease = on && !up ? tilt.ease : 0;
+  if (sim.gas && !was && on) sound.rev();
+  if (dir) {
+    if (dir !== heading) bite = 0.35;
+    bite = Math.min(1, bite + dt * 1.8);
+    sim.tx = clamp(sim.x + dir * bite, -4.7, 4.7);
+  } else if (heading) sim.tx = clamp(sim.x + sim.vx * 0.06, -4.7, 4.7);
+  // Braking beside a passenger also drifts to the kerb, because both thumbs are busy.
+  else if (sim.braking && kerb && sim.x < 0.5) sim.tx = Math.min(sim.tx, -3.2);
+  heading = dir;
 }
 addEventListener('pointerdown', (e) => {
   if (mode !== 'run' || e.target.closest?.('#pause')) return;
-  const b = e.target.closest?.('button')?.id;
-  const grip = b === 'brake' || b === 'gas';
-  touches.set(e.pointerId, { x: e.clientX, slack: grip ? 7 : 0, reach: grip ? 1.7 : 1, brake: b === 'brake', gas: b === 'gas', horn: b === 'horn' });
+  const b = e.target.closest?.('button')?.id,
+    side = b === 'horn' || b === 'chai' ? 0 : e.clientX < innerWidth / 2 ? -1 : 1;
+  touches.set(e.pointerId, side);
+  if (side) newest = side;
   if (b === 'chai') sim.sip();
   if (b === 'horn') {
+    horn = e.pointerId;
     sim.honk();
     $('horn').classList.add('on');
   }
-  pedals();
 });
-addEventListener('pointermove', (e) => {
-  const t = touches.get(e.pointerId);
-  if (!t || mode !== 'run') return;
-  let dx = e.clientX - t.x;
-  t.x = e.clientX;
-  if (t.slack > 0) {
-    // a thumb pressing down on a grip rolls a little: that is not steering yet
-    const spare = Math.min(t.slack, Math.abs(dx));
-    t.slack -= spare;
-    dx -= Math.sign(dx) * spare;
-  }
-  // A drag across about two thirds of the screen crosses the whole road. A thumb that is
-  // holding a grip has less room before the edge of the screen, so it steers further.
-  sim.tx = clamp(sim.tx + (dx / Math.min(innerWidth, 520)) * 14 * t.reach, -4.7, 4.7);
-});
+let horn;
 function lift(e) {
-  if (touches.get(e.pointerId)?.horn) $('horn').classList.remove('on');
+  if (e.pointerId === horn) $('horn').classList.remove('on');
   touches.delete(e.pointerId);
-  if (sim) pedals();
+}
+
+// ---------- practice: an empty road, one thing at a time, before the first passenger
+let lesson = null;
+function practice() {
+  const x0 = () => (lesson.x ??= sim.x);
+  const steps = [
+    { say: 'Hold the left side to turn left', try: 'left', done: () => sim.x < x0() - 1.1 },
+    { say: 'Now hold the right side to turn right', try: 'right', done: () => sim.x > x0() + 1.1 },
+    ...(tilt.state === 'on'
+      ? [
+          { say: 'Tip the top of the phone away from you to speed up', done: (dt) => tilt.gas && (lesson.held += dt) > 0.8 },
+          { say: 'Tip it back towards you to brake', done: () => sim.braking && sim.v < 12 },
+        ]
+      : [{ say: 'It speeds up by itself. Hold both sides to brake', try: 'both', done: () => sim.braking && sim.v < 12 }]),
+  ];
+  return { steps, i: 0, t: 0, held: 0, wait: 0.6 };
+}
+function teachStep(dt) {
+  const l = lesson,
+    q = l.steps[l.i];
+  sim.cars = [];
+  sim.puddles = [];
+  sim.stop = null;
+  sim.nextStop = sim.s + 400;
+  for (const id of ['left', 'right']) $(id).classList.toggle('try', l.wait <= 0 && !!q && (q.try === id || q.try === 'both'));
+  if (l.wait > 0) {
+    if ((l.wait -= dt) > 0) return;
+    if (!q) {
+      // off we go: the traffic and the first passenger start from here
+      lesson = null;
+      learnt.sides = 1;
+      store.set('learnt', learnt);
+      sim.nextStop = sim.s + 150;
+      sim.nextCow = sim.s + 330;
+      sim.nextPuddle = sim.s + 60;
+      sim.lastRow = { s: sim.s + 60 };
+      return;
+    }
+    l.x = null;
+    l.t = l.held = 0;
+  }
+  tip(q.say, 0.3);
+  l.t += dt;
+  const ok = q.done(dt);
+  if (!ok && l.t < 14) return; // stuck? move on and let them drive
+  if (ok) {
+    sound.bell();
+    pop(l.i === l.steps.length - 1 ? 'Chalo!' : 'Shabash!', l.i === l.steps.length - 1 ? 'Your first passenger is ahead' : '', 'good');
+  }
+  l.i++;
+  l.wait = 0.9;
 }
 addEventListener('pointerup', lift);
 addEventListener('pointercancel', lift);
@@ -705,11 +833,11 @@ addEventListener('keydown', (e) => {
   keys.add(k);
   if (k === ' ') sim.honk();
   if (k === 'Shift' || k === 'e') sim.sip();
-  pedals();
+  if (k === 'ArrowLeft' || k === 'a') newest = -1;
+  if (k === 'ArrowRight' || k === 'd') newest = 1;
 });
 addEventListener('keyup', (e) => {
   keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key);
-  if (sim) pedals();
 });
 
 // ---------- how well is this phone coping?
@@ -761,10 +889,10 @@ function tick(real) {
   const dt = clamp(real, 0, 0.05);
   if (mode === 'run') {
     if (real < 5) perf.tick(real);
-    const dir = (keys.has('ArrowRight') || keys.has('d') ? 1 : 0) - (keys.has('ArrowLeft') || keys.has('a') ? 1 : 0);
-    if (dir) sim.tx = clamp(sim.x + dir * 2.2, -4.6, 4.6);
+    control(dt);
+    if (lesson) teachStep(dt);
     sim.update(dt);
-    if (!learnt.horn && sim.cars.some((c) => !c.big && c.kind !== 'cow' && c.s > sim.s + 8 && c.s < sim.s + 26 && Math.abs(c.x - sim.x) < 1.3))
+    if (!lesson && !learnt.horn && sim.cars.some((c) => !c.big && c.kind !== 'cow' && c.s > sim.s + 8 && c.s < sim.s + 26 && Math.abs(c.x - sim.x) < 1.3))
       teach('horn', 'Squeeze the horn and they will move over', 4);
   } else if (mode === 'menu') {
     sim.t += dt;
@@ -774,12 +902,12 @@ function tick(real) {
     sim.vx = Math.cos(sim.t * 0.7) * 0.35;
     sim.x = Math.sin(sim.t * 0.7) * 0.5;
   } else sim.v = 0; // over, or standing in the garage
-  stage.render(sim, dt, mode, $('horn').classList.contains('on'));
+  stage.render(sim, dt, mode, $('horn').classList.contains('on'), tilt.lean);
   if (mode === 'run' || mode === 'over') hud(dt);
   sound.drive(sim.v, mode === 'run', (sim.gas || sim.turbo > 0) && !sim.braking);
   sound.rain(mode === 'run' || mode === 'over' ? sim.rain : 0);
 }
-window.game = { tick, sound, garage, get sim() { return sim; }, get stage() { return stage; }, get city() { return city; }, travel: (id) => travel(cityById(id)) };
+window.game = { tick, tilt, sound, garage, get sim() { return sim; }, get stage() { return stage; }, get city() { return city; }, travel: (id) => travel(cityById(id)) };
 boot().catch((e) => {
   console.error(e);
   window.fail(e.message);
