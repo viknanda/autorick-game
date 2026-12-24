@@ -1,6 +1,6 @@
 // Ties it together: loading, touch controls, the on-screen display and the frame loop.
 import { Stage } from './stage.js';
-import { Sim, LIVES, ZONE } from './sim.js';
+import { Sim, LIVES, ZONE, MONSOON_START } from './sim.js';
 import { Sound } from './sound.js';
 import { RIDERS } from './riders.js';
 
@@ -62,6 +62,7 @@ async function boot() {
   await fonts();
   stage = new Stage($('view'));
   await stage.build(step);
+  stage.onThunder = () => setTimeout(() => sound.thunder(), 700);
   fit();
   window.addEventListener('resize', fit);
   toMenu();
@@ -127,6 +128,34 @@ const on = {
     else if (grumpy) pop('POM POM!', 'Buses do not care', '');
     else pop('POM POM!');
   },
+  chaiReady() {
+    sound.ready();
+    if (!learnt.turbo) teach('turbo', 'Your chai is ready! Tap the glass for turbo', 5);
+    else pop('Chai ready!', 'Tap the glass', 'good');
+  },
+  notYet: () => tip('Close shaves, coins and fares fill the glass', 2),
+  turbo() {
+    learnt.turbo = 1;
+    store.set('learnt', learnt);
+    tipT = 0;
+    sound.turbo();
+    pop('Chai turbo!', 'Nothing can stop you', 'cool');
+  },
+  turboEnd: () => sound.sad(),
+  toss({ cash }) {
+    sound.toss();
+    stage.shake = 0.5;
+    pop(['Hato hato!', 'Side please!', 'Dhishoom!'][(Math.random() * 3) | 0], `+₹${cash}`, 'cool');
+  },
+  cowStop() {
+    sound.bell();
+    pop('Chai spilled!', 'Even turbo stops for Gau Mata', 'holy');
+  },
+  splash(p) {
+    sound.splash();
+    stage.splash(p.x, p.s);
+    pop('Chhapaak!', sim.turbo > 0 ? '' : 'Slippery!', 'cool');
+  },
   parted: ({ n, cash }) => pop('POM POM!', `${n > 1 ? 'Traffic parted' : 'Side please'}  +₹${cash}`, 'good'),
   shave({ cash, combo, super: s, racing }) {
     sound.shave(combo);
@@ -167,7 +196,7 @@ const on = {
     $('face').src = stage.faces[r.who.id];
     $('dest').textContent = r.who.to;
     say(r.who.hint, 5);
-    pop(r.who.to, `${rupees(r.fare)} plus tip`, 'good');
+    pop(r.who.to, `${rupees(r.fare)} plus tip${r.rain ? ', rain rate' : ''}`, 'good');
   },
   hurry(r) {
     say(r.who.say.hurry, 4);
@@ -214,7 +243,10 @@ function hud(dt) {
     $('money').classList.add('up');
   }
   $('kmh').textContent = Math.round(sim.v * 3.6);
-  $('speed').classList.toggle('fast', sim.racing);
+  $('gas').classList.toggle('fast', sim.racing);
+  $('chai').classList.toggle('full', sim.chai >= 1 && !sim.turbo);
+  $('chai').classList.toggle('hot', sim.turbo > 0);
+  $('tea').setAttribute('y', 60 - 48 * sim.chai);
   $('horn').classList.toggle('full', sim.horn >= 1);
   $('charge').style.strokeDashoffset = 100 - sim.horn * 100;
   $('combo').hidden = sim.combo < 2;
@@ -260,12 +292,24 @@ function hud(dt) {
 }
 
 // ---------- screens
+let monsoon = !!store.get('monsoon');
+const weather = () => (monsoon ? MONSOON_START : 0);
+function pickWeather(on) {
+  monsoon = on;
+  store.set('monsoon', on);
+  $('sunset').setAttribute('aria-pressed', !on);
+  $('monsoon').setAttribute('aria-pressed', on);
+  if (sim) sim.weather = weather() - (mode === 'menu' ? sim.s : 0); // the menu drives on but keeps its weather
+}
+$('sunset').onclick = () => pickWeather(false);
+$('monsoon').onclick = () => pickWeather(true);
 function toMenu() {
   mode = 'menu';
-  sim = new Sim();
+  sim = new Sim(undefined, undefined, weather());
   sim.cars = [];
   sim.coins = [];
   stage.reset();
+  pickWeather(monsoon);
   $('menu').hidden = false;
   $('hud').hidden = $('card').hidden = true;
   const b = store.get('best');
@@ -273,7 +317,7 @@ function toMenu() {
 }
 function start() {
   sound.start();
-  sim = new Sim((e, d) => on[e]?.(d));
+  sim = new Sim((e, d) => on[e]?.(d), undefined, weather());
   stage.reset();
   speech = null;
   tipT = 0;
@@ -318,6 +362,7 @@ function results() {
       ['Earned', rupees(sim.money)],
       ['Passengers delivered', s.fares],
       ['Close shaves', s.shaves],
+      ['Chai turbos', s.turbos],
       ['Best combo', 'x' + s.best],
       ['Distance', (sim.s / 1000).toFixed(1) + ' km'],
     ],
@@ -375,6 +420,7 @@ addEventListener('pointerdown', (e) => {
   if (mode !== 'run' || e.target.closest?.('#pause')) return;
   const b = e.target.closest?.('button')?.id;
   touches.set(e.pointerId, { x: e.clientX, brake: b === 'brake', gas: b === 'gas', horn: b === 'horn' });
+  if (b === 'chai') sim.sip();
   if (b === 'horn') {
     sim.honk();
     $('horn').classList.add('on');
@@ -406,6 +452,7 @@ addEventListener('keydown', (e) => {
   if (mode !== 'run') return;
   keys.add(k);
   if (k === ' ') sim.honk();
+  if (k === 'Shift' || k === 'e') sim.sip();
   pedals();
 });
 addEventListener('keyup', (e) => {
@@ -469,12 +516,14 @@ function tick(real) {
     sim.t += dt;
     sim.v = 8;
     sim.s += 8 * dt;
+    sim.weather -= 8 * dt;
     sim.vx = Math.cos(sim.t * 0.7) * 0.35;
     sim.x = Math.sin(sim.t * 0.7) * 0.5;
   } else sim.v = 0;
   stage.render(sim, dt, mode);
   if (mode === 'run' || mode === 'over') hud(dt);
-  sound.drive(sim.v, mode === 'run', sim.gas && !sim.braking);
+  sound.drive(sim.v, mode === 'run', (sim.gas || sim.turbo > 0) && !sim.braking);
+  sound.rain(mode === 'run' || mode === 'over' ? sim.rain : 0);
 }
 window.game = { tick, sound, get sim() { return sim; }, get stage() { return stage; }, RIDERS };
 boot().catch((e) => {

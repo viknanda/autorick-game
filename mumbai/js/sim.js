@@ -3,6 +3,10 @@
 import { RIDERS } from './riders.js';
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const ss = (a, b, x) => {
+  x = clamp((x - a) / (b - a));
+  return x * x * (3 - 2 * x);
+};
 const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
 
 export const LANES = [-3.5, 0, 3.5];
@@ -14,6 +18,9 @@ const HORN_RECHARGE = 2.2;
 const HORN_REACH = 30;
 const COMBO_TIME = 5;
 const SPAWN = 165;
+const TURBO_TIME = 5;
+const WEATHER_LOOP = 3300; // metres from one sunset to the next
+export const MONSOON_START = 1250; // where in that loop the "monsoon night" start begins
 
 // big: ignores the horn. want: cruising speed.
 export const KINDS = {
@@ -27,7 +34,8 @@ export const KINDS = {
 };
 
 export class Sim {
-  constructor(emit = () => {}, random = Math.random) {
+  constructor(emit = () => {}, random = Math.random, weather = 0) {
+    this.weather = weather; // how far into the weather loop this shift starts
     this.emit = emit;
     this.rand = random;
     this.t = 0;
@@ -38,6 +46,9 @@ export class Sim {
     this.tx = 0;
     this.braking = false;
     this.gas = false;
+    this.chai = 0; // how full the glass is
+    this.turbo = 0; // seconds of chai turbo left
+    this.skid = 0; // seconds of sliding after a puddle
     this.lives = LIVES;
     this.money = 0;
     this.horn = 1;
@@ -48,6 +59,8 @@ export class Sim {
     this.over = false;
     this.cars = [];
     this.coins = [];
+    this.puddles = [];
+    this.nextPuddle = 40;
     this.stop = null;
     this.rider = null;
     this.nextStop = 95;
@@ -56,7 +69,7 @@ export class Sim {
     this.lastRow = { s: 30 };
     this.id = 0;
     this.queue = [];
-    this.stats = { fares: 0, shaves: 0, best: 0, parted: 0, blessings: 0 };
+    this.stats = { fares: 0, shaves: 0, best: 0, parted: 0, blessings: 0, turbos: 0 };
     while (this.lastRow.s < SPAWN) this.spawnRow(this.lastRow.s + 34 + this.rand() * 10);
   }
   get hard() {
@@ -67,16 +80,31 @@ export class Sim {
   }
   /** Speed we are heading for: holding the throttle adds about 35 km/h. */
   get target() {
-    return this.cruise + (this.gas ? 10 : 0);
+    return this.cruise + (this.turbo > 0 ? 22 : this.gas ? 10 : 0);
+  }
+  // The sun sets, the monsoon rolls in, the rain passes and it is evening again.
+  get night() {
+    const q = (this.s + this.weather) % WEATHER_LOOP;
+    return ss(750, 1050, q) * (1 - ss(2650, 3000, q));
+  }
+  get rain() {
+    const q = (this.s + this.weather) % WEATHER_LOOP;
+    return ss(950, 1150, q) * (1 - ss(2350, 2600, q));
   }
   get racing() {
-    return this.gas && !this.braking && this.v > this.cruise + 3;
+    return (this.gas || this.turbo > 0) && !this.braking && this.v > this.cruise + 3;
   }
   pick(a) {
     return a[Math.floor(this.rand() * a.length)];
   }
   earn(n) {
     this.money += n;
+  }
+
+  fill(n) {
+    if (this.turbo > 0 || this.chai >= 1) return;
+    this.chai = Math.min(1, this.chai + n);
+    if (this.chai >= 1) this.emit('chaiReady');
   }
 
   // ---------- filling the road ahead
@@ -117,7 +145,7 @@ export class Sim {
     this.lastRow = row || { s };
   }
   blocks(a, b, gap) {
-    return Math.abs(a.s - b.s) < a.hl + b.hl + gap && Math.abs(a.x - b.x) < a.hw + b.hw + 0.3;
+    return !a.fly && !b.fly && Math.abs(a.s - b.s) < a.hl + b.hl + gap && Math.abs(a.x - b.x) < a.hw + b.hw + 0.3;
   }
   spawnCoins(s) {
     const lane = this.pick(LANES),
@@ -128,11 +156,17 @@ export class Sim {
     }
   }
   spawn() {
-    const gap = 33 - 14 * this.hard;
+    const gap = 33 - 14 * this.hard + 4 * this.rain; // wet roads need a little more room
     if (this.s + SPAWN - this.lastRow.s > gap) this.spawnRow(this.s + SPAWN + this.rand() * 6);
     if (this.s > this.nextCoins - 120) {
       this.spawnCoins(this.nextCoins);
       this.nextCoins += 60 + this.rand() * 50;
+    }
+    if (this.s > this.nextPuddle - SPAWN + 20) {
+      // decided where the puddle will lie, so the road is already wet when you get there
+      const q = (this.nextPuddle + this.weather) % WEATHER_LOOP;
+      if (q > 1080 && q < 2550) this.puddles.push({ id: this.id++, s: this.nextPuddle, x: this.pick(LANES) + (this.rand() - 0.5), hw: 1.15, hl: 1.7, hit: false });
+      this.nextPuddle += 45 + this.rand() * 50;
     }
     if (this.s > this.nextCow - SPAWN) {
       const s = this.nextCow;
@@ -150,6 +184,14 @@ export class Sim {
   }
 
   // ---------- what the driver does
+  sip() {
+    if (this.over || this.turbo > 0 || this.hold > 0) return;
+    if (this.chai < 1) return this.emit('notYet');
+    this.turbo = TURBO_TIME;
+    this.stats.turbos++;
+    this.emit('turbo');
+    this.feel('turbo');
+  }
   honk() {
     if (this.over) return;
     if (this.horn < 1) return this.emit('toot');
@@ -159,7 +201,7 @@ export class Sim {
       cow = false;
     for (const c of this.cars) {
       const ds = c.s - this.s;
-      if (ds < 0 || ds > HORN_REACH + c.hl || Math.abs(c.x - this.x) > c.hw + PLAYER.hw + 0.9) continue;
+      if (c.fly || ds < 0 || ds > HORN_REACH + c.hl || Math.abs(c.x - this.x) > c.hw + PLAYER.hw + 0.9) continue;
       if (c.kind === 'cow') cow = true;
       else if (c.big) {
         grumpy = true;
@@ -170,6 +212,7 @@ export class Sim {
     if (moved) {
       this.stats.parted += moved;
       this.earn(5 * moved);
+      this.fill(0.05 * moved);
       this.emit('parted', { n: moved, cash: 5 * moved });
     }
     this.feel('horn');
@@ -203,24 +246,44 @@ export class Sim {
     const n = Math.max(1, Math.ceil(dt * 90));
     for (let i = 0; i < n && !this.over; i++) this.step(dt / n);
     this.spawn();
-    this.cars = this.cars.filter((c) => c.s > this.s - 28 && c.s < this.s + 260);
+    this.cars = this.cars.filter((c) => c.s > this.s - (c.fly ? 0 : 28) && c.s < this.s + 260);
     this.coins = this.coins.filter((c) => !c.got && c.s > this.s - 8);
+    this.puddles = this.puddles.filter((p) => p.s > this.s - 12);
   }
   step(h) {
     this.t += h;
     this.horn = Math.min(1, this.horn + h / HORN_RECHARGE);
     this.safe = Math.max(0, this.safe - h);
+    this.skid = Math.max(0, this.skid - h);
+    if (this.turbo > 0) {
+      this.turbo -= h;
+      this.chai = clamp(this.turbo / TURBO_TIME);
+      if (this.turbo <= 0) {
+        this.turbo = 0;
+        this.safe = Math.max(this.safe, 1.2); // a moment to find a gap again
+        this.emit('turboEnd');
+      }
+    }
     if (this.combo && (this.comboT -= h) <= 0) {
       this.combo = 0;
       this.emit('comboEnd');
     }
     this.drive(h);
     for (const c of this.cars) this.traffic(c, h);
-    for (const c of this.cars) this.contact(c);
+    for (const c of this.cars) if (!c.fly) this.contact(c);
+    for (const p of this.puddles)
+      if (!p.hit && Math.abs(p.s - this.s) < p.hl + 0.5 && Math.abs(p.x - this.x) < p.hw + 0.4 && this.v > 6) {
+        p.hit = true;
+        if (!this.turbo) this.skid = 0.7;
+        this.emit('splash', p);
+        this.feel('splash');
+      }
+    const reach = this.turbo > 0 ? 6 : 1.05; // chai turbo pulls coins in from the whole road
     for (const c of this.coins)
-      if (!c.got && Math.abs(c.s - this.s) < 1.3 && Math.abs(c.x - this.x) < 1.05) {
+      if (!c.got && Math.abs(c.s - this.s) < 1.3 && Math.abs(c.x - this.x) < reach) {
         c.got = true;
         this.earn(2);
+        this.fill(0.01);
         this.emit('coin', c);
       }
     this.service(h);
@@ -230,27 +293,37 @@ export class Sim {
       this.hold -= h;
       this.v = 0;
     } else if (this.braking) {
-      let a = 15;
+      let a = 15 - 3 * this.rain;
       const st = this.stop,
         d = st ? st.s - this.s : -1;
       // Holding the brake near a passenger eases you to a stop right beside them.
       if (d > 0.5 && d < Math.max(48, this.v * 2) && this.x < -1.5) a = clamp((this.v * this.v) / (2 * d), 2.4, 28);
       const blocked = this.cars.some(
-        (c) => c.s > this.s && c.s - this.s - c.hl < this.v * 0.9 + 3 && Math.abs(c.x - this.x) < c.hw + 0.7,
+        (c) => !c.fly && c.s > this.s && c.s - this.s - c.hl < this.v * 0.9 + 3 && Math.abs(c.x - this.x) < c.hw + 0.7,
       );
-      if (blocked) a = Math.max(a, 15);
+      if (blocked) a = Math.max(a, 15 - 3 * this.rain);
       this.v = Math.max(0, this.v - a * h);
       // Stopped a little short? Roll up to them, so holding the brake always works.
       if (d > ZONE.half - 2 && d < 40 && this.x < ZONE.x && this.v < 4 && !blocked) this.v = Math.min(4, this.v + (a + 5) * h);
-    } else this.v += (this.target - this.v) * damp(this.v > this.target ? 1.5 : this.gas ? 1.3 : 0.9, h);
+    } else this.v += (this.target - this.v) * damp(this.v > this.target ? 1.5 : this.turbo > 0 ? 2.2 : this.gas ? 1.3 : 0.9, h);
     this.s += this.v * h;
     const grip = clamp(this.v / 6),
       want = clamp((clamp(this.tx, -EDGE, EDGE) - this.x) * 9, -11, 11) * grip;
-    this.vx += (want - this.vx) * damp(16, h);
+    this.vx += (want - this.vx) * damp(this.skid > 0 ? 2.2 : 16 - 7 * this.rain, h);
     this.x = clamp(this.x + this.vx * h, -EDGE, EDGE);
   }
   traffic(c, h) {
     if (c.kind === 'cow') return;
+    if (c.fly) {
+      const f = c.fly;
+      f.vy -= 14 * h;
+      f.y = Math.max(0, f.y + f.vy * h);
+      if (f.y === 0 && f.vy < 0) f.vy *= -0.35;
+      f.turn += f.spin * h;
+      c.x += f.vx * h;
+      c.s += c.v * h;
+      return;
+    }
     c.boost = Math.max(0, c.boost - h);
     let want = c.want + (c.boost ? 9 : 0),
       cowAhead = false;
@@ -260,7 +333,7 @@ export class Sim {
       if (o.kind === 'cow') cowAhead = true;
       want = Math.min(want, Math.max(0, v + (gap - 2.5) * 0.9));
     };
-    for (const o of this.cars) if (o !== c) lead(o, o.v);
+    for (const o of this.cars) if (o !== c && !o.fly) lead(o, o.v);
     lead({ s: this.s, x: this.x, ...PLAYER }, this.v);
     if (cowAhead && Math.abs(c.toX - c.x) < 0.1 && !c.big) this.yieldTo(c);
     c.v += clamp(want - c.v, -16 * h, 6 * h);
@@ -286,8 +359,19 @@ export class Sim {
       } else if (c.near < 0.8 && this.v - c.v > 2.5) this.shave(c);
     }
   }
+  /** Chai turbo: whatever is in the way goes flying (and lands safely, off screen). */
+  toss(c) {
+    const dir = Math.sign(c.x - this.x) || (this.rand() < 0.5 ? -1 : 1),
+      heavy = c.big ? 0.6 : 1;
+    c.fly = { vx: dir * 9 * heavy, vy: 8.5 * heavy, y: 0, turn: 0, spin: dir * -4.5 * heavy };
+    c.v = this.v * (c.big ? 1 : 1.12) + 2; // thrown forward, so you see it go
+    c.passed = true;
+    this.earn(10);
+    this.emit('toss', { cash: 10, car: c });
+  }
   shave(c) {
     const super_ = c.near < 0.3;
+    this.fill(super_ ? 0.2 : 0.14);
     this.combo++;
     this.comboT = COMBO_TIME;
     this.stats.shaves++;
@@ -306,6 +390,8 @@ export class Sim {
     this.emit('blessing', { healed, car: c });
   }
   crash(c, ds, dx, long, wide) {
+    const calm = this.turbo > 0; // no damage in turbo, but even chai stops for a cow
+    if (calm && c.kind !== 'cow') return this.toss(c);
     const side = wide - Math.abs(dx) < 0.45,
       behind = ds < 0;
     if (side) {
@@ -328,6 +414,11 @@ export class Sim {
       if (c.kind === 'cow' && this.x) this.tx = this.x - Math.sign(dx || 1) * 2.4;
     }
     c.hit = true;
+    if (calm) {
+      this.turbo = this.chai = 0;
+      this.safe = 2;
+      return this.emit('cowStop');
+    }
     if (this.safe > 0) return;
     this.safe = 2;
     this.lives--;
@@ -379,7 +470,8 @@ export class Sim {
       mood: 0.65,
       dist,
       time: (dist / (this.cruise * 0.78) + 7) * who.patience,
-      fare: Math.round((40 + dist * 0.12) * who.pays),
+      fare: Math.round((40 + dist * 0.12) * who.pays * (1 + 0.5 * this.rain)),
+      rain: this.rain > 0.5,
     };
     this.rider.total = this.rider.time;
     this.stop = { type: 'drop', s: this.s + dist, who };
@@ -392,6 +484,7 @@ export class Sim {
       stars = Math.max(1, Math.round(1 + r.mood * 4 - (onTime ? 0 : 1)));
     this.earn(r.fare + tip);
     this.stats.fares++;
+    this.fill(0.25);
     this.rider = null;
     this.stop = null;
     this.nextStop = this.s + 170 + this.rand() * 60;

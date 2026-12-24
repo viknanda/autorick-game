@@ -1,6 +1,6 @@
 // The endless Mumbai street. A handful of 48 m blocks are modelled once at load and then
 // laid end to end in front of the player, sharing the same geometry.
-import { THREE, M, bake, box, cyl, sph, mat, tex, tmat, patch, twin, rng } from './core.js';
+import { THREE, M, bake, box, cyl, sph, mat, tex, tmat, patch, twin, rng, lerp, night, wet } from './core.js';
 import { garland, label, makePerson, warp, curveShape, exX } from './models.js';
 
 export const BLOCK = 48;
@@ -46,8 +46,8 @@ function facade(R, col) {
               h = 88;
             c.fillStyle = '#fdf1dc';
             c.fillRect(x - 7, y - 7, w + 14, h + 14);
-            const lit = R() < 0.18;
-            c.fillStyle = lit ? '#ffd78a' : '#35505f';
+            const lit = R() < 0.3;
+            c.fillStyle = lit ? '#fff04d' : '#35505f';
             c.fillRect(x, y, w, h);
             if (!lit) {
               c.fillStyle = 'rgba(255,255,255,.16)';
@@ -99,7 +99,7 @@ function shopFront(R) {
       }
       c.fillStyle = '#5a3216';
       c.fillRect(16, 200, 480, 56);
-    }),
+    }, 0.6, true),
   );
 }
 const awning = (col) =>
@@ -117,7 +117,7 @@ function makeKit() {
   const R = rng(4);
   kit = {
     walls: WALLS.map((c) => facade(R, c)),
-    signs: SHOPS.map(([s, bg, fg]) => tmat(label(s, { bg, fg, border: fg, w: 768, h: 128, font: 92 }))),
+    signs: SHOPS.map(([s, bg, fg]) => tmat(label(s, { bg, fg, border: fg, w: 768, h: 128, font: 92, lit: true }))),
     shops: [0, 1, 2, 3].map(() => shopFront(R)),
     awnings: ['#e53935', '#1e88e5', '#43a047', '#fb8c00', '#8e24aa'].map(awning),
     conc: mat('#cdbba3', { roughness: 0.95 }),
@@ -126,6 +126,62 @@ function makeKit() {
     palm: mat('#4c9a3c', { roughness: 0.8, side: THREE.DoubleSide }),
     bark: mat('#6b4a2f', { roughness: 1 }),
   };
+}
+
+const NEON = ['#ff2f86', '#22c8ff', '#ffa21f', '#46ff8a', '#a45bff'];
+/** Remember a patch of coloured light on the ground. They become one mesh per block. */
+function shine(S, x, z, w, l, color, power) {
+  (S.userData.shine ||= []).push({ x, z, w, l, color, power });
+}
+let shineMat;
+function shineMesh(list) {
+  shineMat ||= patch(
+    new THREE.MeshBasicMaterial({
+      map: softSpot(),
+      vertexColors: true,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      fog: false,
+      blending: THREE.AdditiveBlending,
+    }),
+  );
+  const pos = [],
+    uv = [],
+    col = [],
+    c = new THREE.Color();
+  for (const q of list) {
+    c.set(q.color).multiplyScalar(q.power);
+    const y = q.y ?? (Math.abs(q.x) > 5.5 ? 0.215 : 0.035);
+    for (const [a, b] of [[-1, 1], [1, 1], [1, -1], [-1, 1], [1, -1], [-1, -1]]) {
+      // y given: a halo standing up around a lamp, otherwise a patch lying on the ground
+      if (q.y) pos.push(q.x + (a * q.w) / 2, y - (b * q.l) / 2, q.z);
+      else pos.push(q.x + (a * q.w) / 2, y, q.z + (b * q.l) / 2);
+      uv.push(a / 2 + 0.5, b / 2 + 0.5);
+      col.push(c.r, c.g, c.b);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  const m = new THREE.Mesh(g, shineMat);
+  m.name = 'shine';
+  m.renderOrder = 1;
+  return m;
+}
+export function softSpot() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const k = c.getContext('2d'),
+    g = k.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, '#fff');
+  g.addColorStop(0.35, '#777');
+  g.addColorStop(0.7, '#1c1c1c');
+  g.addColorStop(1, '#000');
+  k.fillStyle = g;
+  k.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
 }
 
 // ---------- pieces of street. s is the side: -1 left, 1 right
@@ -145,6 +201,11 @@ function building(S, R, s, zc, w) {
   S.add(M(new THREE.PlaneGeometry(w - 1, 2.3), pick(R, kit.shops), fx + s * 0.23, 1.25, zc, 0, (-s * Math.PI) / 2));
   S.add(M(box(0.12, 0.85, w - 0.9, 0), mat('#222'), fx - s * 0.02, 3.05, zc));
   S.add(M(new THREE.PlaneGeometry(w - 1.05, 0.75), pick(R, kit.signs), fx - s * 0.1, 3.05, zc, 0, (-s * Math.PI) / 2));
+  // neon tube under the sign, and the colour it throws on a wet road
+  const neon = NEON[Math.floor(Math.abs(zc * 7 + s * 3)) % NEON.length];
+  S.add(M(box(0.06, 0.07, w - 1.1, 0), mat(neon, { emissive: neon, emissiveIntensity: 0.35 }), fx - s * 0.14, 2.6, zc));
+  shine(S, s * 6.6, zc, 4.5, w, neon, 0.32);
+  shine(S, s * 3.6, zc + 2, 1.7, w * 1.5, neon, 0.45);
   const a = M(new THREE.PlaneGeometry(w - 1, 1.5), pick(R, kit.awnings), fx - s * 0.72, 2.42, zc);
   a.rotation.order = 'YXZ';
   a.rotation.set(-1.15, (-s * Math.PI) / 2, 0);
@@ -234,6 +295,9 @@ function lamp(S, s, z, wires = true) {
   S.add(M(cyl(0.06, 0.09, 6.6, 7), kit.dark, x, 3.3, z));
   S.add(M(box(1.6, 0.08, 0.08, 0), kit.dark, x - s * 0.75, 6.6, z));
   S.add(M(box(0.6, 0.08, 0.22, 0), mat('#fff3cf', { emissive: '#ffd58a', emissiveIntensity: 0.5 }), x - s * 1.4, 6.54, z));
+  shine(S, s * 4.4, z + 1, 6, 11, '#ffb060', 0.3);
+  shine(S, x - s * 1.4, z + 0.1, 2.4, 2.4, '#ffc98a', 0.8);
+  S.userData.shine.at(-1).y = 6.5;
   if (!wires) return;
   for (let k = 0; k < 3; k++) {
     const y = 5.6 + k * 0.3,
@@ -382,7 +446,7 @@ function repeatTexture(w, h, draw, rx, ry) {
   t.repeat.set(rx, ry);
   return t;
 }
-const surface = (map, roughness, extra = {}) => patch(new THREE.MeshStandardMaterial({ map, roughness, ...extra }));
+const surface = (map, roughness, extra = {}, kind = '') => patch(new THREE.MeshStandardMaterial({ map, roughness, ...extra }), kind);
 
 function roadMaterial() {
   const R = rng(5);
@@ -422,6 +486,8 @@ function roadMaterial() {
       BLOCK / 12,
     ),
     0.86,
+    {},
+    'road',
   );
 }
 
@@ -483,12 +549,50 @@ function makeSky() {
   );
 }
 
+/** Low monsoon cloud over the city, lit from below. Fades in over the sunset. */
+function makeNightSky() {
+  const R = rng(8),
+    c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 512;
+  const k = c.getContext('2d'),
+    g = k.createLinearGradient(0, 0, 0, 290);
+  for (const [p, col] of [[0, '#0b0d2b'], [0.45, '#1a1b4d'], [0.75, '#3a2a6e'], [0.92, '#6b3f86'], [1, '#8a4c80']]) g.addColorStop(p, col);
+  k.fillStyle = g;
+  k.fillRect(0, 0, 1024, 512);
+  for (let i = 0; i < 150; i++) {
+    const x = R() * 1024,
+      y = 60 + R() * 185,
+      r = 25 + R() * 60,
+      q = k.createRadialGradient(x, y, 0, x, y, r),
+      low = y / 245;
+    q.addColorStop(0, R() < 0.5 ? `rgba(${60 + 90 * low},${45 + 40 * low},${110 + 50 * low},.3)` : 'rgba(14,14,44,.38)');
+    q.addColorStop(1, 'rgba(20,18,60,0)');
+    k.fillStyle = q;
+    k.save();
+    k.translate(0, y * 0.5);
+    k.scale(1, 0.5);
+    k.fillRect(x - r, y - r, r * 2, r * 2);
+    k.restore();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.Mesh(
+    new THREE.SphereGeometry(395, 40, 24),
+    new THREE.MeshBasicMaterial({ map: t, side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false, transparent: true, opacity: 0 }),
+  );
+}
+const FOG = ['#ffbe80', '#3a2d66'].map((c) => new THREE.Color(c));
+
 export class World {
   constructor(scene, renderer) {
     makeKit();
     this.scene = scene;
     this.sky = makeSky();
     scene.add(this.sky);
+    this.nightSky = makeNightSky();
+    this.nightSky.renderOrder = -5;
+    scene.add(this.nightSky);
     scene.fog = new THREE.Fog('#ffbe80', 35, 215);
     const env = new THREE.Scene(),
       ground = new THREE.Mesh(new THREE.CircleGeometry(380, 32), new THREE.MeshBasicMaterial({ color: '#8a6a52' }));
@@ -496,7 +600,14 @@ export class World {
     ground.position.y = -8;
     env.add(this.sky.clone(), ground);
     const pm = new THREE.PMREMGenerator(renderer);
-    scene.environment = pm.fromScene(env, 0.03, 1, 1000).texture;
+    this.envs = [pm.fromScene(env, 0.03, 1, 1000).texture];
+    this.nightSky.material.opacity = 1;
+    env.children[0].visible = false;
+    env.add(this.nightSky.clone());
+    ground.material.color.set('#2a2140');
+    this.envs.push(pm.fromScene(env, 0.03, 1, 1000).texture);
+    this.nightSky.material.opacity = 0;
+    scene.environment = this.envs[0];
     scene.environmentIntensity = 0.8;
     pm.dispose();
 
@@ -563,6 +674,7 @@ export class World {
     const make = (S, withSea) => {
       const g = bake(S, { cast: false });
       g.add(base.clone());
+      if (S.userData.shine) g.add(shineMesh(S.userData.shine));
       if (withSea) g.add(sea);
       return g;
     };
@@ -574,6 +686,18 @@ export class World {
     this.train = localTrain();
     this.blocks = new Map();
     this.R = rng(99);
+  }
+  /** n: how dark, 0 to 1. The rest of the light belongs to the Stage. */
+  mood(n) {
+    const S = this.scene;
+    this.nightSky.material.opacity = n;
+    S.fog.color.lerpColors(FOG[0], FOG[1], n);
+    S.fog.near = lerp(35, 24, n);
+    S.fog.far = lerp(215, 185, n);
+    S.environment = this.envs[n > 0.5 ? 1 : 0];
+    S.environmentIntensity = 0.8 - 0.5 * Math.sin(Math.min(1, n) * Math.PI) + 0.25 * n;
+    shineMat.opacity = n * (0.4 + 0.6 * wet.value);
+    shineMat.visible = n > 0.01;
   }
   /** Which block sits at index i: bazaar, with a rail bridge and a run of Marine Drive in every loop. */
   template(i) {
@@ -605,6 +729,8 @@ export class World {
       }
       if (b.train) b.train.position.x = 120 - ((t * 15) % 260);
     }
+    this.nightSky.position.z = -s;
+    this.nightSky.visible = night.value > 0.002;
     this.seaT.offset.y = Math.sin(t * 0.25) * 0.06;
     this.sky.position.z = -s;
   }

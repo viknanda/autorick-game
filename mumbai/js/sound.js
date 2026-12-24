@@ -82,6 +82,18 @@ export class Sound {
     o.connect(lp).connect(g).connect(vol).connect(this.out);
     o.start();
     chop.start();
+    // rain: a constant hiss whose volume follows the weather
+    const r = c.createBufferSource(),
+      rf = c.createBiquadFilter();
+    r.buffer = n;
+    r.loop = true;
+    rf.type = 'bandpass';
+    rf.frequency.value = 2600;
+    rf.Q.value = 0.35;
+    this.wetness = c.createGain();
+    this.wetness.gain.value = 0;
+    r.connect(rf).connect(this.wetness).connect(this.out);
+    r.start();
     this.engine = { o, chop, vol, lp };
     c.resume();
     try {
@@ -168,6 +180,29 @@ export class Sound {
   shave(combo) {
     this.hiss(0, 0.32, 0.45, 500, 2600);
     this.tone(520 * 2 ** (Math.min(combo, 12) / 12), 0.05, 0.22, 0.12, 'triangle');
+  }
+  rain(r) {
+    this.wetness?.gain.setTargetAtTime(r * 0.13, this.ctx.currentTime, 0.4);
+  }
+  thunder() {
+    this.hiss(0, 0.25, 0.5, 900, 300);
+    this.hiss(0.12, 2.2, 0.8, 260, 90);
+    this.tone(70, 0.1, 1.6, 0.35, 'sine', 38);
+  }
+  splash() {
+    this.hiss(0, 0.45, 0.6, 900, 3200);
+  }
+  ready() {
+    [74, 78, 81].forEach((n, i) => this.tone(440 * 2 ** ((n - 57) / 12), i * 0.07, 0.25, 0.12, 'triangle'));
+  }
+  turbo() {
+    this.hiss(0, 0.35, 0.5, 2600, 700); // the slurp
+    this.tone(110, 0.25, 0.9, 0.22, 'sawtooth', 520);
+    this.hiss(0.3, 1.2, 0.6, 400, 3000);
+  }
+  toss() {
+    this.tone(240, 0, 0.5, 0.3, 'triangle', 900);
+    this.hiss(0, 0.2, 0.7, 1200, 400);
   }
   rev() {
     this.hiss(0, 0.5, 0.3, 300, 1500);

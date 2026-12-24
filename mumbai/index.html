@@ -37,8 +37,8 @@
     <button id="brake">Brake</button>
     <button id="horn"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45"/><circle id="charge" cx="50" cy="50" r="45" pathLength="100"/></svg><span>Horn</span></button>
     <div class="right">
-      <div class="speed" id="speed"><b id="kmh">0</b>km/h</div>
-      <button id="gas">Go!</button>
+      <button id="chai" aria-label="Chai turbo"><svg viewBox="0 0 60 70" aria-hidden="true"><defs><clipPath id="cup"><path d="M12 12H48L43 60H17Z"/></clipPath></defs><g clip-path="url(#cup)"><rect width="60" height="70" fill="rgba(255,255,255,.2)"/><rect id="tea" width="60" height="70" y="60" fill="#c8702a"/></g><path d="M20 14L23 58M30 14V58M40 14L37 58" stroke="rgba(255,255,255,.35)" stroke-width="2"/><path d="M10 10H50L44.5 62H15.5Z" fill="none" stroke="#fff" stroke-width="3.5" stroke-linejoin="round"/></svg></button>
+      <button id="gas">Go!<span class="speed"><b id="kmh">0</b> km/h</span></button>
     </div>
   </div>
 </div>
@@ -47,12 +47,14 @@
   <h1><span class="logo"><em>AUTO</em><em>RICK</em></span><small>Mumbai</small></h1>
   <div class="foot">
     <p id="best"></p>
+    <div class="when" role="group" aria-label="When to drive"><button id="sunset">Sunset</button><button id="monsoon">Monsoon night</button></div>
     <button id="go" class="big" disabled>Loading…</button>
     <ul>
       <li><b>Drag</b> to steer. Squeeze past traffic.</li>
       <li><b>Go!</b> for speed. Close shaves pay double.</li>
       <li><b>Horn</b> makes small vehicles move over.</li>
       <li><b>Brake</b> beside anyone waving on the left.</li>
+      <li><b>Chai</b> fills as you drive well. Tap it for turbo.</li>
     </ul>
   </div>
 </main>

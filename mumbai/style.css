@@ -87,10 +87,15 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 #horn svg { position: absolute; inset: 0; transform: rotate(-90deg); fill: none; stroke: rgba(255, 255, 255, 0.2); stroke-width: 6; }
 #charge { stroke: var(--gold); stroke-dasharray: 100; }
 #horn.full #charge { stroke: #fff; }
-.speed { padding: 4px 14px; border-radius: 14px; background: var(--glass); font-size: 14px; text-align: center; line-height: 1.1; color: var(--gold); }
-.speed b { display: block; min-width: 46px; font: 400 27px/1.1 Bungee, sans-serif; color: #fff; }
-
-.speed.fast { background: #ff8a1f; color: #2b1152; }
+#gas .speed { display: block; margin-top: 3px; font: 800 14px/1.1 Baloo, sans-serif; }
+#gas .speed b { font: 400 19px/1 Bungee, sans-serif; font-variant-numeric: tabular-nums; }
+#gas.fast { background: #ff8a1f; box-shadow: inset 0 0 0 5px #ffe14d; }
+.bottom #chai { width: 72px; height: 72px; }
+#chai svg { width: 48px; display: block; margin: auto; }
+#chai.full { background: #ffe14d; box-shadow: 0 0 0 5px #fff, 0 0 26px 8px #ff8a1f; animation: sip 0.45s infinite alternate; }
+#chai.full svg path:last-child { stroke: #7a2e0e; }
+#chai.hot { background: #ff5a1f; }
+@keyframes sip { to { transform: scale(1.14) rotate(5deg); } }
 
 /* ---------- menu and cards */
 .sheet { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 34px 20px 24px; }
@@ -104,6 +109,10 @@ h1 small { display: table; margin: 4px auto 0; padding: 5px 18px 3px; border-rad
 .big { width: 100%; min-height: 66px; margin: 6px 0 12px; border-radius: 20px; background: var(--gold); color: var(--plum); font: 400 24px/1.1 Bungee, sans-serif; box-shadow: 0 6px 0 #b8730a; }
 .big:active { transform: translateY(4px); box-shadow: 0 2px 0 #b8730a; }
 .big:disabled { background: #cbb8dd; box-shadow: 0 6px 0 #7d6899; }
+/* sunset or monsoon */
+.when { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 4px; padding: 4px; border-radius: 16px; background: var(--glass); }
+.when button { min-height: 44px; border-radius: 13px; background: none; font-size: 17px; }
+.when [aria-pressed='true'] { background: #fff; color: var(--plum); }
 .foot ul { list-style: none; padding: 11px 16px; border-radius: 18px; background: var(--glass); text-align: left; font-size: 16px; }
 .foot li + li { margin-top: 3px; }
 .foot li b { color: var(--gold); }
@@ -115,13 +124,15 @@ dl { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; margin-botto
 dd { margin: 0; text-align: right; color: var(--gold); font-variant-numeric: tabular-nums; }
 .plain { min-height: 44px; padding: 0 16px; background: none; text-decoration: underline; text-underline-offset: 3px; }
 #perf { margin-top: 6px; font-size: 14px; color: #c9b8e6; }
+@media (max-height: 640px) { .foot ul { display: none; } }
 @media (max-height: 560px) {
   .foot ul, #best { display: none; }
   .logo { font-size: 48px; }
   .bottom button, #horn { width: 76px; height: 76px; }
   .bottom #gas { width: 88px; height: 88px; }
+  .bottom #chai { width: 58px; height: 58px; }
   #tip { bottom: 104px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  #lives svg, #brake.call { animation: none; }
+  #lives svg, #brake.call, #chai.full { animation: none; }
 }

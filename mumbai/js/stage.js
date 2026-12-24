@@ -1,11 +1,18 @@
 // Everything you see: turns the state of the Sim into a moving 3D picture.
-import { THREE, M, bake, box, mat, patch, twin, project, bend, clamp, damp, lerp, ss } from './core.js';
+import { THREE, M, bake, box, mat, patch, twin, project, bend, clamp, damp, lerp, ss, night, wet, lamp, cyl } from './core.js';
 import { makeAuto, makeTaxi, makeBus, makeTruck, makeScooter, makeCow, makePerson, coinG } from './models.js';
-import { World } from './world.js';
+import { World, softSpot } from './world.js';
 import { RIDERS } from './riders.js';
 import { ZONE } from './sim.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const C = (c) => new THREE.Color(c);
+const DAY = { sky: C('#ffe3cf'), ground: C('#7a5a4a'), sun: C('#ffd19a'), rim: C('#ffb070') };
+const NIGHT = { sky: C('#8f9cff'), ground: C('#4a3566'), sun: C('#a9b8ff'), rim: C('#ff7ac0') };
+const RED = C('#ff1a10');
+const WARM = C('#ffcf8a');
+const COL = new THREE.Color();
+const HEAD = V(0, 0.85, -1.2);
 const GOLD = ['#ff8a00', '#ffc400', '#ff5a9e', '#fff4d8'];
 
 function radial(stops) {
@@ -28,7 +35,8 @@ export class Stage {
     r.toneMappingExposure = 1.12;
     const S = (this.scene = new THREE.Scene());
     this.cam = new THREE.PerspectiveCamera(56, 0.5, 0.2, 900);
-    S.add(new THREE.HemisphereLight('#ffe3cf', '#7a5a4a', 0.95));
+    this.hemi = new THREE.HemisphereLight('#ffe3cf', '#7a5a4a', 0.95);
+    S.add(this.hemi);
     const sun = (this.sun = new THREE.DirectionalLight('#ffd19a', 3.1));
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
@@ -162,6 +170,56 @@ export class Stage {
     this.sign.position.set(-6.2, 0.18, -1.6);
     stop.add(this.sign);
     this.dummy = new THREE.Object3D();
+    // chai turbo: flames from the exhaust
+    this.flames = [-0.3, 0.3].map((x) => {
+      const g = new THREE.Group();
+      [['#ff5a1f', 0.2, 1.7], ['#ffd23f', 0.12, 1.1]].forEach(([c, r, l]) =>
+        g.add(M(new THREE.ConeGeometry(r, l, 10, 1, true).rotateX(Math.PI / 2).translate(0, 0, l / 2), glow({ color: c, opacity: 0.6, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }))),
+      );
+      g.position.set(x, 0.42, 1.3);
+      this.auto.add(g);
+      return g;
+    });
+    // night: tail lights, and light from every vehicle on the road
+    const spot = softSpot(),
+      light = (geo, n) => {
+        const m = add(new THREE.InstancedMesh(geo, glow({ map: spot, blending: THREE.AdditiveBlending }), n));
+        m.frustumCulled = false;
+        m.setColorAt(0, new THREE.Color());
+        m.renderOrder = 2;
+        return m;
+      };
+    this.tails = light(new THREE.PlaneGeometry(1, 1), 80);
+    this.pools = light(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), 80);
+    // monsoon: rain near the camera, rings where it lands, puddles and an umbrella
+    this.rainM = add(new THREE.InstancedMesh(new THREE.BoxGeometry(0.012, 1, 0.012), glow({ color: '#c9d6ff' }), 420));
+    this.rainM.frustumCulled = false;
+    this.drops = Array.from({ length: 420 }, () => ({ x: Math.random() * 18 - 9, y: Math.random() * 11, z: Math.random() * 26 }));
+    this.rippleM = add(new THREE.InstancedMesh(new THREE.RingGeometry(0.72, 1, 12).rotateX(-Math.PI / 2), glow({ color: '#c9d6ff', opacity: 0.35 }), 70));
+    this.rippleM.frustumCulled = false;
+    this.ripples = Array.from({ length: 70 }, () => ({ x: 0, z: 0, t: Math.random() }));
+    this.puddleM = add(
+      new THREE.InstancedMesh(
+        new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2),
+        patch(new THREE.MeshStandardMaterial({ color: '#7484d8', roughness: 0.08, metalness: 0.9, transparent: true, opacity: 0.85, depthWrite: false })),
+        12,
+      ),
+    );
+    this.puddleM.frustumCulled = false;
+    this.sprayM = add(new THREE.InstancedMesh(new THREE.SphereGeometry(0.06, 5, 4), glow({ color: '#dfe9ff', opacity: 0.8 }), 90));
+    this.sprayM.frustumCulled = false;
+    this.spray = Array.from({ length: 90 }, () => ({ p: V(0, -9, 0), v: V(0, 0, 0), t: 9 }));
+    this.nextDrop = 0;
+    const um = new THREE.Group();
+    for (let i = 0; i < 8; i++)
+      um.add(M(new THREE.ConeGeometry(0.85, 0.42, 1, 1, true, i * 0.785, 0.785), mat(i % 2 ? '#fff3d6' : '#e6195f', { side: THREE.DoubleSide }), 0, 0.2, 0));
+    um.add(M(cyl(0.018, 0.018, 1.1, 6), mat('#2b2622'), 0, -0.25, 0));
+    this.umbrella = bake(um);
+    this.umbrella.scale.setScalar(1.25);
+    this.umbrella.visible = false;
+    add(this.umbrella);
+    this.bolt = 0;
+    this.nextBolt = 6;
   }
   /** Small head shots for the passenger card, taken with the real models. */
   portraits() {
@@ -225,6 +283,124 @@ export class Stage {
       b.t = 0;
     }
   }
+  splash(x, s) {
+    for (let i = 0; i < 40; i++) {
+      const b = this.spray[(this.nextDrop = (this.nextDrop + 1) % 90)],
+        side = i % 2 ? 1 : -1;
+      b.p.set(x + side * (0.5 + Math.random() * 0.4), 0.1, -s - Math.random());
+      b.v.set(side * (1.5 + Math.random() * 4), 2 + Math.random() * 3.5, -6 - Math.random() * 6);
+      b.t = 0;
+    }
+  }
+  /** Sunset to monsoon night. n: darkness, r: rain, both 0 to 1. */
+  mood(n, r, dt, mode) {
+    night.value = n;
+    wet.value = r;
+    if (r > 0.6 && (this.nextBolt -= dt) < 0) {
+      this.nextBolt = 9 + Math.random() * 9;
+      this.bolt = 1;
+      if (mode === 'run') this.onThunder?.();
+    }
+    this.bolt = Math.max(0, this.bolt - dt * 2.4);
+    const f = this.bolt > 0.75 || (this.bolt > 0.3 && this.bolt < 0.5) ? this.bolt : 0; // a double flicker
+    this.hemi.color.lerpColors(DAY.sky, NIGHT.sky, n);
+    this.hemi.groundColor.lerpColors(DAY.ground, NIGHT.ground, n);
+    this.hemi.intensity = lerp(0.95, 0.85, n) + f * 1.6;
+    this.sun.color.lerpColors(DAY.sun, NIGHT.sun, n);
+    this.sun.intensity = lerp(3.1, 0.75, n) + f * 1.5;
+    this.rim.color.lerpColors(DAY.rim, NIGHT.rim, n);
+    this.rim.intensity = lerp(1.4, 0.9, n);
+    this.world.mood(n);
+    // the headlight as the camera sees it (last frame's camera is close enough)
+    lamp.value.copy(this.auto.position).add(HEAD).applyMatrix4(this.cam.matrixWorldInverse);
+  }
+  weather(sim, dt, z) {
+    const d = this.dummy,
+      r = wet.value,
+      n = night.value;
+    const list = (m, i) => {
+      m.count = i;
+      m.visible = i > 0;
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    };
+    d.rotation.set(0, 0, 0);
+    // lights of the traffic
+    let a = 0,
+      b = 0;
+    if (n > 0.02) {
+      const put = (m, i, x, y, zz, w, h, l, c, k) => {
+        d.position.set(x, y, zz);
+        d.scale.set(w, h, l);
+        d.updateMatrix();
+        m.setMatrixAt(i, d.matrix);
+        m.setColorAt(i, COL.copy(c).multiplyScalar(k * n));
+      };
+      const vehicle = (x, s, hw, hl, y, up) => {
+        const back = -s + hl;
+        for (const q of [-1, 1]) if (a < 78) put(this.tails, a++, x + q * hw * 0.75, y + up, back + 0.06, 0.38, 0.38, 1, RED, 0.9);
+        if (up || b > 76) return;
+        put(this.pools, b++, x, 0.045, back + 2.2, hw * 3, 1, 5, RED, 0.15 + 0.3 * r);
+        put(this.pools, b++, x, 0.045, -s - hl - 4.5, hw * 4, 1, 10, WARM, 0.4);
+      };
+      for (const c of sim.cars) if (c.kind !== 'cow') vehicle(c.x, c.s, c.hw, c.hl, c.big ? 0.95 : 0.72, c.fly?.y || 0);
+      vehicle(sim.x, sim.s, 0.7, 1.35, 0.55, 0);
+      put(this.pools, b++, sim.x, 0.05, z - 11, 5.5, 1, 20, WARM, 0.4);
+    }
+    list(this.tails, a);
+    list(this.pools, b);
+    // puddles
+    let k = 0;
+    for (const p of sim.puddles) {
+      if (k > 11) break;
+      d.position.set(p.x, 0.028, -p.s);
+      d.scale.set(p.hw, 1, p.hl);
+      d.updateMatrix();
+      this.puddleM.setMatrixAt(k++, d.matrix);
+    }
+    list(this.puddleM, k);
+    // rain leans towards you as you speed up
+    const most = this.level > 1 ? 200 : 420,
+      count = Math.round(most * r),
+      lean = clamp(sim.v / 30) * 0.9;
+    d.rotation.set(lean, 0, 0);
+    d.scale.set(1, 0.55 + lean * 0.5, 1);
+    for (let i = 0; i < count; i++) {
+      const q = this.drops[i];
+      q.y -= 17 * dt;
+      q.z -= sim.v * dt * 0.9;
+      if (q.y < 0) q.y += 11;
+      q.z = ((q.z % 26) + 26) % 26;
+      d.position.set(this.camX * 0.8 + q.x, q.y, z + 6 - q.z);
+      d.updateMatrix();
+      this.rainM.setMatrixAt(i, d.matrix);
+    }
+    this.rainM.material.opacity = 0.42;
+    list(this.rainM, count);
+    const rings = Math.round((this.level > 1 ? 30 : 70) * r);
+    d.rotation.set(0, 0, 0);
+    for (let i = 0; i < rings; i++) {
+      const q = this.ripples[i];
+      if ((q.t += dt * 2.6) > 1) Object.assign(q, { t: 0, x: Math.random() * 10.4 - 5.2, z: z + 3 - Math.random() * 26 });
+      d.position.set(q.x, 0.04, q.z);
+      d.scale.setScalar(0.04 + q.t * 0.2);
+      d.updateMatrix();
+      this.rippleM.setMatrixAt(i, d.matrix);
+    }
+    list(this.rippleM, rings);
+    // splashes
+    let live = 0;
+    this.spray.forEach((q) => {
+      if ((q.t += dt) > 0.9) return;
+      q.v.y -= 12 * dt;
+      q.p.addScaledVector(q.v, dt);
+      d.position.copy(q.p);
+      d.scale.setScalar(1.2 * (1 - q.t));
+      d.updateMatrix();
+      this.sprayM.setMatrixAt(live++, d.matrix);
+    });
+    list(this.sprayM, live);
+  }
   honk() {
     this.hornT = 0;
   }
@@ -265,6 +441,7 @@ export class Stage {
       a = this.auto,
       z = -sim.s,
       d = this.dummy;
+    this.mood(sim.night, sim.rain, mode === 'over' ? 0 : dt, mode);
     this.world.update(sim.s, t, dt);
 
     // the rickshaw
@@ -291,9 +468,10 @@ export class Stage {
     for (const c of sim.cars) {
       alive.add(c.id);
       const m = this.carMesh(c);
-      m.position.set(c.x, c.kind === 'cow' ? 0 : Math.abs(Math.sin(t * 17 + c.id)) * 0.01, -c.s);
+      m.position.set(c.x, c.fly ? c.fly.y : c.kind === 'cow' ? 0 : Math.abs(Math.sin(t * 17 + c.id)) * 0.01, -c.s);
+      m.rotation.x = c.fly ? c.fly.turn * 0.4 : 0;
       m.rotation.y = c.kind === 'cow' ? 0.5 + c.look * 0.5 : -c.vx * 0.06;
-      m.rotation.z = c.kind === 'scooter' ? -c.vx * 0.06 : 0;
+      m.rotation.z = c.fly ? c.fly.turn : c.kind === 'scooter' ? -c.vx * 0.06 : 0;
       shade(c.x, -c.s, c.hw, c.hl);
     }
     for (const [id, m] of this.used)
@@ -322,6 +500,13 @@ export class Stage {
     }
 
     this.passengers(sim, t, dt);
+    this.weather(sim, dt, z);
+    const hot = sim.turbo > 0;
+    this.boost = (this.boost || 0) + ((hot ? 1 : 0) - (this.boost || 0)) * damp(6, dt);
+    this.flames.forEach((f, i) => {
+      f.visible = this.boost > 0.03;
+      f.scale.set(1, 1, this.boost * (0.8 + 0.35 * Math.sin(t * 55 + i * 2)));
+    });
 
     // horn rings
     this.hornT += dt;
@@ -374,6 +559,7 @@ export class Stage {
   passengers(sim, t, dt) {
     const st = sim.stop,
       G = this.stopG;
+    let dry = true;
     G.visible = !!st;
     if (st) {
       const pickup = st.type === 'pickup',
@@ -394,8 +580,13 @@ export class Stage {
         p.rotation.set(0, 0.55, 0);
         p.userData.R.rotation.z = 2.6 + Math.sin(t * 11) * 0.4;
         this.waiting = p;
+        if (wet.value > 0.25) {
+          this.umbrella.position.set(-6, 2.35, -st.s + 0.1);
+          dry = false;
+        }
       }
     }
+    this.umbrella.visible = !dry;
     if (this.waiting && (!st || st.type !== 'pickup') && !(this.move && this.people[this.move.who.id] === this.waiting)) {
       this.waiting.visible = false;
       this.waiting = null;
@@ -431,7 +622,7 @@ export class Stage {
   camera(sim, t, dt, mode, z) {
     const c = this.cam,
       wide = clamp((c.aspect - 0.62) / 0.8);
-    this.shake = Math.max(0, this.shake - dt * 2.2);
+    this.shake = Math.max(sim.turbo > 0 && mode === 'run' ? 0.22 : 0, this.shake - dt * 2.2);
     if (mode === 'menu') {
       const an = 3.55 + Math.sin(t * 0.22) * 0.32;
       c.fov = 46;
@@ -443,7 +634,7 @@ export class Stage {
       const fast = clamp((sim.v - 14) / 18),
         parked = 1 - clamp(sim.v / 9);
       this.camD += (lerp(8.8, 7.6, parked) - this.camD) * damp(3, dt);
-      c.fov = lerp(57, 74, fast) - 6 * wide;
+      c.fov = lerp(57, 74, fast) + 7 * (this.boost || 0) - 6 * wide;
       const k = this.shake * this.shake * 0.25;
       c.position.set(this.camX * 0.76 + Math.sin(t * 71) * k, 4 + Math.sin(t * 57) * k, z + this.camD);
       c.lookAt(this.camX * 0.86, 0.95, z - 6);

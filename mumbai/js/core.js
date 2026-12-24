@@ -23,11 +23,20 @@ export function rng(s) {
   };
 }
 
-// ---------- shader patch: curves the world with distance and lifts saturation slightly
+// ---------- shader patch: curves the world with distance, lifts saturation slightly, and
+// handles night: lamps and signs glow, the rickshaw's headlight shines, the road gets wet.
 export const bend = { value: new THREE.Vector2(0, 0) };
-export function patch(m, plain = false) {
+export const night = { value: 0 };
+export const wet = { value: 0 };
+export const lamp = { value: new THREE.Vector3(0, -2, -6) }; // headlight, as the camera sees it
+/** kind: '' ordinary, 'plain' baked colours, 'atlas' pictures, 'lit' pictures that glow at night, 'road'. */
+export function patch(m, kind = '') {
+  const plain = kind === 'plain';
   m.onBeforeCompile = (s) => {
     s.uniforms.uBend = bend;
+    s.uniforms.uNight = night;
+    s.uniforms.uWet = wet;
+    s.uniforms.uLamp = lamp;
     s.vertexShader =
       'uniform vec2 uBend;\n' +
       (plain ? 'attribute vec3 aSurf;varying vec3 vSurf;\n' : '') +
@@ -48,11 +57,36 @@ export function patch(m, plain = false) {
         f
           .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vSurf.x;')
           .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vSurf.y;')
-          .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=vColor.rgb*vSurf.z;');
+          .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=vColor.rgb*vSurf.z*(1.+uNight*1.6);\n#include <emissivemap_fragment>');
+    }
+    if (kind === 'road')
+      // puddly sheen that repeats with the road texture, so there are no seams
+      f = f.replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        float pv=vMapUv.y*6.2832, pud=smoothstep(.1,1.1,sin(vMapUv.x*11.+sin(pv)*1.7)+sin(pv+vMapUv.x*7.)*.8);
+        roughnessFactor=mix(roughnessFactor,mix(.42,.1,pud),uWet); diffuseColor.rgb*=1.-uWet*(.35+.2*pud);`,
+      );
+    if (m.isMeshStandardMaterial) {
+      const glow = {
+        // windows with the lights on are the only thing painted this yellow
+        atlas: 'totalEmissiveRadiance+=vec3(1.,.62,.2)*uNight*1.1*(1.-smoothstep(.05,.11,distance(diffuseColor.rgb,vec3(1.,.871,.074))));',
+        lit: 'totalEmissiveRadiance+=diffuseColor.rgb*uNight*.85;',
+      };
+      f =
+        'uniform float uNight,uWet;uniform vec3 uLamp;\n' +
+        f.replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
+          ${glow[kind] || ''}
+          { vec3 ld=-vViewPosition-uLamp; float ll=length(ld);
+            float beam=smoothstep(.8,.97,dot(ld/ll,normalize(vec3(0.,-.03,-1.))))/(1.+ll*ll*.004);
+            totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.86,.6)*beam*uNight*.95; }`,
+        );
     }
     s.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => (plain ? 'bend-plain' : 'bend');
+  m.customProgramCacheKey = () => 'bend-' + kind;
   return m;
 }
 /** World position to screen, including the same curve the shader applies. */
@@ -76,13 +110,14 @@ export const paint = (c) => mat(c, { roughness: 0.28, metalness: 0.15 });
 
 const PAGE = 2048;
 const pages = [];
-function newPage() {
+function newPage(lit) {
+  const size = lit ? 1024 : PAGE;
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = PAGE;
+  canvas.width = canvas.height = size;
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
-  const p = { canvas, texture, ctx: canvas.getContext('2d'), shelves: [], y: 0 };
+  const p = { lit, size, canvas, texture, ctx: canvas.getContext('2d'), shelves: [], y: 0 };
   p.material = patch(
     new THREE.MeshStandardMaterial({
       map: texture,
@@ -92,17 +127,20 @@ function newPage() {
       roughness: 0.6,
       side: THREE.DoubleSide,
     }),
+    lit ? 'lit' : 'atlas',
   );
   pages.push(p);
   return p;
 }
-/** Draw a picture into the shared atlas. Returns the region it landed in. */
-export function tex(w, h, draw, scale = 0.6) {
+/** Draw a picture into the shared atlas. Returns the region it landed in. lit: it glows at night. */
+export function tex(w, h, draw, scale = 0.6, lit = false) {
   const W = Math.ceil(w * scale),
     H = Math.ceil(h * scale),
     pad = 4;
   for (let i = 0; ; i++) {
-    const p = pages[i] || newPage();
+    const p = pages[i] || newPage(lit);
+    if (p.lit !== lit) continue;
+    const PAGE = p.size;
     let s = p.shelves.find((q) => q.h >= H && q.h < H * 1.4 + 8 && q.x + W + pad <= PAGE);
     if (!s && p.y + H + pad <= PAGE) {
       s = { y: p.y, h: H, x: 0 };
@@ -131,8 +169,8 @@ export function tmat(region) {
   return m;
 }
 
-const plainMat = patch(new THREE.MeshStandardMaterial({ vertexColors: true }), true);
-const plainMat2 = patch(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), true);
+const plainMat = patch(new THREE.MeshStandardMaterial({ vertexColors: true }), 'plain');
+const plainMat2 = patch(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), 'plain');
 const glassMat = patch(
   new THREE.MeshStandardMaterial({ color: '#bfe6ee', roughness: 0.05, transparent: true, opacity: 0.25 }),
 );

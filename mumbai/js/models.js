@@ -170,8 +170,8 @@ function artTex(k, w, h, mode) {
   });
 }
 export function label(txt, o = {}) {
-  const { w = 512, h = 96, bg = '#b71c1c', fg = '#ffe14d', font = 64, ff = 'Baloo', border } = o;
-  return tex(w, h, (c) => {
+  const { w = 512, h = 96, bg = '#b71c1c', fg = '#ffe14d', font = 64, ff = 'Baloo', border, lit } = o;
+  const draw = (c) => {
     c.fillStyle = bg;
     c.fillRect(0, 0, w, h);
     if (border) {
@@ -189,7 +189,8 @@ export function label(txt, o = {}) {
       c.font = `800 ${f}px ${ff}`;
     }
     c.fillText(txt, w / 2, h * 0.55);
-  });
+  };
+  return tex(w, h, draw, 0.6, !!lit);
 }
 const mari = ['#ff8a00', '#ffc400', '#ff8a00', '#fff4d8'];
 let mg;
