@@ -34,9 +34,10 @@ export class Sim {
     this.s = 0;
     this.x = 0;
     this.vx = 0;
-    this.v = 8;
+    this.v = 11;
     this.tx = 0;
     this.braking = false;
+    this.gas = false;
     this.lives = LIVES;
     this.money = 0;
     this.horn = 1;
@@ -62,7 +63,14 @@ export class Sim {
     return clamp(this.s / 3200);
   }
   get cruise() {
-    return 14 + 8 * this.hard;
+    return 17 + 7 * this.hard;
+  }
+  /** Speed we are heading for: holding the throttle adds about 35 km/h. */
+  get target() {
+    return this.cruise + (this.gas ? 10 : 0);
+  }
+  get racing() {
+    return this.gas && !this.braking && this.v > this.cruise + 3;
   }
   pick(a) {
     return a[Math.floor(this.rand() * a.length)];
@@ -131,12 +139,12 @@ export class Sim {
       if (!this.stop || Math.abs(this.stop.s - s) > 45) this.add('cow', this.rand() < 0.5 ? 3.1 : 0.2, s);
       this.nextCow += 420 + this.rand() * 200;
     }
-    if (!this.stop && !this.rider && this.s > this.nextStop - 130) {
+    if (!this.stop && !this.rider && this.s > this.nextStop - 150) {
       if (!this.queue.length) {
         this.queue = RIDERS.map((_, i) => i).sort(() => this.rand() - 0.5);
         if (!this.stats.fares) this.queue.push(0); // the first ride is always the same friendly one
       }
-      this.stop = { type: 'pickup', s: Math.max(this.nextStop, this.s + 95), who: RIDERS[this.queue.pop()] };
+      this.stop = { type: 'pickup', s: Math.max(this.nextStop, this.s + 125), who: RIDERS[this.queue.pop()] };
       this.emit('waiting', this.stop);
     }
   }
@@ -226,7 +234,7 @@ export class Sim {
       const st = this.stop,
         d = st ? st.s - this.s : -1;
       // Holding the brake near a passenger eases you to a stop right beside them.
-      if (d > 0.5 && d < 48 && this.x < -1.5) a = clamp((this.v * this.v) / (2 * d), 2.4, 28);
+      if (d > 0.5 && d < Math.max(48, this.v * 2) && this.x < -1.5) a = clamp((this.v * this.v) / (2 * d), 2.4, 28);
       const blocked = this.cars.some(
         (c) => c.s > this.s && c.s - this.s - c.hl < this.v * 0.9 + 3 && Math.abs(c.x - this.x) < c.hw + 0.7,
       );
@@ -234,7 +242,7 @@ export class Sim {
       this.v = Math.max(0, this.v - a * h);
       // Stopped a little short? Roll up to them, so holding the brake always works.
       if (d > ZONE.half - 2 && d < 40 && this.x < ZONE.x && this.v < 4 && !blocked) this.v = Math.min(4, this.v + (a + 5) * h);
-    } else this.v += (this.cruise - this.v) * damp(this.v < this.cruise ? 0.75 : 1.5, h);
+    } else this.v += (this.target - this.v) * damp(this.v > this.target ? 1.5 : this.gas ? 1.3 : 0.9, h);
     this.s += this.v * h;
     const grip = clamp(this.v / 6),
       want = clamp((clamp(this.tx, -EDGE, EDGE) - this.x) * 9, -11, 11) * grip;
@@ -284,9 +292,10 @@ export class Sim {
     this.comboT = COMBO_TIME;
     this.stats.shaves++;
     this.stats.best = Math.max(this.stats.best, this.combo);
-    const cash = (super_ ? 10 : 5) * Math.min(this.combo, 10);
+    const racing = this.racing, // flat out pays double
+      cash = (super_ ? 10 : 5) * Math.min(this.combo, 10) * (racing ? 2 : 1);
     this.earn(cash);
-    this.emit('shave', { cash, combo: this.combo, super: super_, side: Math.sign(c.x - this.x) });
+    this.emit('shave', { cash, combo: this.combo, super: super_, racing, side: Math.sign(c.x - this.x) });
     this.feel('shave');
   }
   blessing(c) {

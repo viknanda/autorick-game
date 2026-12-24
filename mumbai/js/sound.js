@@ -2,9 +2,44 @@
 export class Sound {
   constructor() {
     this.muted = false;
+    this.wanted = false; // should anything be playing right now?
+    this.loop = fetch('audio/groove.wav').then((r) => r.arrayBuffer());
+    this.loop.catch(() => {}); // reported in start()
+  }
+  /**
+   * iPhones treat live sound like a ringtone, so the silent switch mutes it. Asking for "playback",
+   * or keeping an ordinary (here: silent) audio file playing, makes it count as media, like a video.
+   */
+  asMedia() {
+    try {
+      if (navigator.audioSession) navigator.audioSession.type = 'playback';
+    } catch {
+      /* older phones: the silent file below does the job */
+    }
+    if (!this.keeper) {
+      this.keeper = new Audio('audio/silence.wav');
+      this.keeper.loop = true;
+      this.keeper.setAttribute('playsinline', '');
+    }
+    if (this.keeper.paused) this.keeper.play().catch((e) => console.warn('Silent track refused', e.name));
+  }
+  /** Phones can stop sound after a call or an app switch and only a tap brings it back, so every tap calls this. */
+  wake() {
+    if (!this.ctx || !this.wanted || this.muted) return;
+    if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+    if (this.keeper?.paused) this.asMedia();
+  }
+  /** For the pause card, so a silent phone can tell us why. */
+  status() {
+    if (!this.ctx) return 'sound not available';
+    if (this.muted) return 'sound off';
+    if (this.wanted ? this.ctx.state !== 'running' : this.blocked) return 'sound blocked by the phone';
+    return this.playing ? 'sound on' : 'sound on, music missing';
   }
   /** Must be called from a tap: phones only allow sound after one. */
   async start() {
+    this.wanted = true;
+    if (!this.muted) this.asMedia();
     if (this.ctx) return this.ctx.resume();
     const C = window.AudioContext || window.webkitAudioContext;
     if (!C) return;
@@ -14,8 +49,17 @@ export class Sound {
     const comp = c.createDynamicsCompressor();
     this.out.connect(comp).connect(c.destination);
     this.music = c.createGain();
-    this.music.gain.value = 0.5;
-    this.music.connect(this.out);
+    this.music.gain.value = 0.7;
+    // Phone speakers play almost nothing below 300 Hz, so trade some bass for the tune.
+    const low = c.createBiquadFilter(),
+      high = c.createBiquadFilter();
+    low.type = 'lowshelf';
+    low.frequency.value = 200;
+    low.gain.value = -7;
+    high.type = 'highshelf';
+    high.frequency.value = 420;
+    high.gain.value = 9;
+    this.music.connect(low).connect(high).connect(this.out);
     const n = c.createBuffer(1, c.sampleRate, c.sampleRate),
       d = n.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -33,42 +77,50 @@ export class Sound {
     g.gain.value = 0.5;
     vol.gain.value = 0;
     lp.type = 'lowpass';
-    lp.frequency.value = 420;
+    lp.frequency.value = 1100;
     chop.connect(amt).connect(g.gain);
     o.connect(lp).connect(g).connect(vol).connect(this.out);
     o.start();
     chop.start();
-    this.engine = { o, chop, vol };
+    this.engine = { o, chop, vol, lp };
     c.resume();
     try {
-      const b = await (await fetch('audio/groove.wav')).arrayBuffer();
+      const b = await this.loop;
       const buf = await new Promise((ok, no) => c.decodeAudioData(b, ok, no));
       const s = c.createBufferSource();
       s.buffer = buf;
       s.loop = true;
       s.connect(this.music);
       s.start();
+      this.playing = true;
     } catch (e) {
       console.warn('Music did not load', e);
     }
   }
   mute(on) {
     this.muted = on;
-    if (this.ctx) this.out.gain.value = on ? 0 : 1;
+    if (!this.ctx) return;
+    this.out.gain.value = on ? 0 : 1;
+    if (on) this.keeper?.pause();
   }
   pause() {
+    if (this.wanted) this.blocked = this.ctx?.state !== 'running';
+    this.wanted = false;
     this.ctx?.suspend();
+    this.keeper?.pause();
   }
   resume() {
-    this.ctx?.resume();
+    this.wanted = true;
+    this.wake();
   }
-  drive(v, running) {
+  drive(v, running, gas) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime,
       e = this.engine;
-    e.o.frequency.setTargetAtTime(52 + v * 3.4, t, 0.08);
+    e.o.frequency.setTargetAtTime((gas ? 64 : 52) + v * 3.4, t, 0.08);
     e.chop.frequency.setTargetAtTime(13 + v * 0.8, t, 0.08);
-    e.vol.gain.setTargetAtTime(running ? 0.1 : 0, t, 0.1);
+    e.vol.gain.setTargetAtTime(running ? (gas ? 0.2 : 0.12) : 0, t, 0.1);
+    e.lp.frequency.setTargetAtTime(gas ? 1900 : 1100, t, 0.12);
   }
   tone(freq, at, len, vol, type = 'sine', to = freq) {
     const c = this.ctx;
@@ -107,7 +159,7 @@ export class Sound {
   }
   horn(full) {
     for (const at of full ? [0, 0.17] : [0])
-      for (const f of [392, 494]) this.tone(f, at, full ? 0.15 : 0.07, full ? 0.16 : 0.08, 'square');
+      for (const f of [392, 494]) this.tone(f, at, full ? 0.15 : 0.07, full ? 0.24 : 0.12, 'square');
   }
   coin() {
     this.tone(1318, 0, 0.07, 0.07);
@@ -116,6 +168,9 @@ export class Sound {
   shave(combo) {
     this.hiss(0, 0.32, 0.45, 500, 2600);
     this.tone(520 * 2 ** (Math.min(combo, 12) / 12), 0.05, 0.22, 0.12, 'triangle');
+  }
+  rev() {
+    this.hiss(0, 0.5, 0.3, 300, 1500);
   }
   crash() {
     this.tone(150, 0, 0.35, 0.6, 'sine', 45);

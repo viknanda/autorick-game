@@ -128,9 +128,9 @@ const on = {
     else pop('POM POM!');
   },
   parted: ({ n, cash }) => pop('POM POM!', `${n > 1 ? 'Traffic parted' : 'Side please'}  +₹${cash}`, 'good'),
-  shave({ cash, combo, super: s }) {
+  shave({ cash, combo, super: s, racing }) {
     sound.shave(combo);
-    pop(s ? 'Baal baal bache!' : SHAVES[combo % SHAVES.length], `+₹${cash}`, s ? 'cool' : '');
+    pop(s ? 'Baal baal bache!' : SHAVES[combo % SHAVES.length], `+₹${cash}${racing ? ', double for speed' : ''}`, s ? 'cool' : '');
     if (sim.rider?.who.likes.shave) say(sim.rider.who.say.shave || '');
   },
   mood({ what, up }) {
@@ -214,6 +214,7 @@ function hud(dt) {
     $('money').classList.add('up');
   }
   $('kmh').textContent = Math.round(sim.v * 3.6);
+  $('speed').classList.toggle('fast', sim.racing);
   $('horn').classList.toggle('full', sim.horn >= 1);
   $('charge').style.strokeDashoffset = 100 - sim.horn * 100;
   $('combo').hidden = sim.combo < 2;
@@ -233,10 +234,10 @@ function hud(dt) {
   }
   $('call').hidden = !(st && st.type === 'pickup');
   if (st && st.type === 'pickup')
-    $('calltext').textContent = away > 40 ? `Waiting on the left, ${Math.ceil(away / 10) * 10} m` : 'Pull in left and hold the brake';
-  const close = st && away < 40 && away > -ZONE.half && sim.hold <= 0;
+    $('calltext').textContent = away > Math.max(40, sim.v * 1.9) ? `Waiting on the left, ${Math.ceil(away / 10) * 10} m` : 'Pull in left and hold the brake';
+  const close = st && away < Math.max(40, sim.v * 1.9) && away > -ZONE.half && sim.hold <= 0;
   $('brake').classList.toggle('call', !!close && !sim.braking);
-  if (st && away < 60 && away > 0) {
+  if (st && away < Math.max(60, sim.v * 3) && away > 0) {
     if (st.type === 'pickup') teach('pickup', 'Move to the left lane and hold the brake to pick them up', 5);
     else teach('drop', 'Green bay: stop there to drop them off', 5);
   }
@@ -283,7 +284,7 @@ function start() {
   lives();
   mode = 'run';
   perf.start();
-  teach('steer', 'Drag anywhere to steer', 4);
+  teach('gas', 'Drag to steer. Hold Go! to speed up', 5);
 }
 function card(title, sub, stats, button) {
   $('title').textContent = title;
@@ -294,7 +295,7 @@ function card(title, sub, stats, button) {
   $('again').textContent = button;
   $('mute').textContent = sound.muted ? 'Turn sound on' : 'Turn sound off';
   $('quit').textContent = mode === 'pause' ? 'End this shift' : 'Back to the start';
-  $('perf').textContent = perf.text();
+  $('perf').textContent = [perf.text(), sound.status()].filter(Boolean).join(', ');
   $('card').hidden = false;
 }
 function pause() {
@@ -334,6 +335,7 @@ $('again').onclick = () => {
 };
 $('mute').onclick = () => {
   sound.mute(!sound.muted);
+  sound.wake();
   $('mute').textContent = sound.muted ? 'Turn sound on' : 'Turn sound off';
 };
 $('quit').onclick = () => {
@@ -356,23 +358,28 @@ const touches = new Map(),
 function release() {
   touches.clear();
   keys.clear();
-  sim.braking = false;
+  sim.braking = sim.gas = false;
   $('brake').classList.remove('on');
+  $('gas').classList.remove('on');
   $('horn').classList.remove('on');
 }
-function brakes() {
+function pedals() {
+  const gas = [...touches.values()].some((t) => t.gas) || keys.has('ArrowUp') || keys.has('w');
+  if (gas && !sim.gas && mode === 'run') sound.rev();
+  sim.gas = gas;
+  $('gas').classList.toggle('on', gas);
   sim.braking = [...touches.values()].some((t) => t.brake) || keys.has('ArrowDown') || keys.has('s');
   $('brake').classList.toggle('on', sim.braking);
 }
 addEventListener('pointerdown', (e) => {
   if (mode !== 'run' || e.target.closest?.('#pause')) return;
   const b = e.target.closest?.('button')?.id;
-  touches.set(e.pointerId, { x: e.clientX, brake: b === 'brake', horn: b === 'horn' });
+  touches.set(e.pointerId, { x: e.clientX, brake: b === 'brake', gas: b === 'gas', horn: b === 'horn' });
   if (b === 'horn') {
     sim.honk();
     $('horn').classList.add('on');
   }
-  brakes();
+  pedals();
 });
 addEventListener('pointermove', (e) => {
   const t = touches.get(e.pointerId);
@@ -384,25 +391,26 @@ addEventListener('pointermove', (e) => {
 function lift(e) {
   if (touches.get(e.pointerId)?.horn) $('horn').classList.remove('on');
   touches.delete(e.pointerId);
-  if (sim) brakes();
+  if (sim) pedals();
 }
 addEventListener('pointerup', lift);
 addEventListener('pointercancel', lift);
+for (const ev of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(ev, () => sound.wake());
 for (const ev of ['touchmove', 'gesturestart', 'contextmenu', 'dblclick'])
   document.addEventListener(ev, (e) => mode === 'run' && e.preventDefault(), { passive: false });
 addEventListener('keydown', (e) => {
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-  if (mode === 'run' && [' ', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault();
+  if (mode === 'run' && [' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault();
   if (e.repeat) return;
   if (k === 'p' || k === 'Escape') return mode === 'pause' ? $('again').click() : pause();
   if (mode !== 'run') return;
   keys.add(k);
   if (k === ' ') sim.honk();
-  brakes();
+  pedals();
 });
 addEventListener('keyup', (e) => {
   keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key);
-  if (sim) brakes();
+  if (sim) pedals();
 });
 
 // ---------- how well is this phone coping?
@@ -466,9 +474,9 @@ function tick(real) {
   } else sim.v = 0;
   stage.render(sim, dt, mode);
   if (mode === 'run' || mode === 'over') hud(dt);
-  sound.drive(sim.v, mode === 'run');
+  sound.drive(sim.v, mode === 'run', sim.gas && !sim.braking);
 }
-window.game = { tick, get sim() { return sim; }, get stage() { return stage; }, RIDERS };
+window.game = { tick, sound, get sim() { return sim; }, get stage() { return stage; }, RIDERS };
 boot().catch((e) => {
   console.error(e);
   window.fail(e.message);

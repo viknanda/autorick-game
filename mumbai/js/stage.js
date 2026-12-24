@@ -100,6 +100,13 @@ export class Stage {
     );
     this.hornT = 9;
     // petals for blessings and drop-offs, sparks for crashes
+    this.wind = add(new THREE.InstancedMesh(new THREE.BoxGeometry(0.03, 0.03, 1), glow({ color: '#fff6e0' }), 54));
+    this.wind.frustumCulled = false;
+    // kept to the sides and above, so they never hide the road
+    this.windData = Array.from({ length: 54 }, (_, i) => {
+      const side = i % 2 ? 1 : -1;
+      return { x: side * (2 + Math.random() * 3), y: 0.4 + Math.random() * 5, z: Math.random() * 30 };
+    });
     this.bits = add(
       new THREE.InstancedMesh(
         new THREE.CircleGeometry(0.07, 6),
@@ -264,7 +271,7 @@ export class Stage {
     const slow = clamp(sim.v / 8);
     this.tilt += (sim.vx - this.tilt) * damp(10, dt);
     a.position.set(sim.x, Math.abs(Math.sin(t * 19)) * 0.014 * (0.3 + slow), z);
-    this.nod = (this.nod || 0) + ((sim.braking && sim.v > 1 ? -0.035 : 0.006) - (this.nod || 0)) * damp(8, dt);
+    this.nod = (this.nod || 0) + ((sim.braking && sim.v > 1 ? -0.035 : sim.gas && sim.v < sim.target - 2 ? 0.04 : 0.006) - (this.nod || 0)) * damp(8, dt);
     a.rotation.set(this.nod, -this.tilt * 0.05, -this.tilt * 0.014 + (this.shake > 0 ? Math.sin(t * 40) * 0.05 * this.shake : 0));
     a.userData.tick(t, sim.s);
     a.visible = !(sim.safe > 0 && !sim.over && Math.sin(t * 28) > 0.55);
@@ -342,6 +349,21 @@ export class Stage {
     });
     this.bits.instanceMatrix.needsUpdate = true;
 
+    // wind: pale streaks that appear with speed
+    const rush = mode === 'menu' ? 0 : clamp((sim.v - 18) / 11);
+    this.wind.visible = rush > 0.02;
+    if (this.wind.visible) {
+      this.wind.material.opacity = rush * 0.7;
+      this.windData.forEach((w, i) => {
+        d.position.set(w.x, w.y, z + 4 - ((((w.z - sim.s * 1.5) % 30) + 30) % 30));
+        d.rotation.set(0, 0, 0);
+        d.scale.set(1, 1, 1.5 + rush * 4);
+        d.updateMatrix();
+        this.wind.setMatrixAt(i, d.matrix);
+      });
+      this.wind.instanceMatrix.needsUpdate = true;
+    }
+
     this.camera(sim, t, dt, mode, z);
     this.sun.position.set(sim.x - 9, 13, z + 4);
     this.sun.target.position.set(sim.x, 0, z - 7);
@@ -418,10 +440,10 @@ export class Stage {
       bend.value.set(0, 0);
     } else {
       this.camX += (sim.x - this.camX) * damp(9, dt);
-      const fast = clamp((sim.v - 12) / 12),
+      const fast = clamp((sim.v - 14) / 18),
         parked = 1 - clamp(sim.v / 9);
       this.camD += (lerp(8.8, 7.6, parked) - this.camD) * damp(3, dt);
-      c.fov = lerp(57, 63, fast) - 6 * wide;
+      c.fov = lerp(57, 74, fast) - 6 * wide;
       const k = this.shake * this.shake * 0.25;
       c.position.set(this.camX * 0.76 + Math.sin(t * 71) * k, 4 + Math.sin(t * 57) * k, z + this.camD);
       c.lookAt(this.camX * 0.86, 0.95, z - 6);

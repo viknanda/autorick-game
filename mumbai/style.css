@@ -68,16 +68,20 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 .pop.bad { color: #ff8a70; }
 .pop.holy { color: #ffd0e6; }
 @keyframes pop { 0% { transform: scale(0.3) rotate(-4deg); opacity: 0; } 14% { transform: scale(1.15) rotate(-4deg); opacity: 1; } 24% { transform: scale(1) rotate(-3deg); } 75% { opacity: 1; } 100% { transform: translateY(-46px) rotate(-3deg); opacity: 0; } }
-#tip { position: absolute; left: 12px; right: 12px; bottom: 136px; margin: auto; width: fit-content; max-width: 310px; padding: 9px 16px; background: var(--pink); border-radius: 14px; font-size: 18px; text-align: center; animation: drop 0.35s; }
+#tip { position: absolute; left: 12px; right: 106px; bottom: 128px; margin: 0 auto; width: fit-content; max-width: 310px; padding: 9px 16px; background: var(--pink); border-radius: 14px; font-size: 18px; text-align: center; animation: drop 0.35s; }
 #combo { position: absolute; right: 14px; top: 47%; text-align: center; line-height: 1; }
 #combo b { display: block; font: 400 42px/1 Bungee, sans-serif; color: #ffe14d; -webkit-text-stroke: 7px #2b1152; paint-order: stroke fill; }
 #combo i { display: block; height: 6px; margin-top: 5px; border-radius: 3px; background: #ffe14d; }
-.bottom { position: absolute; left: 14px; right: 14px; bottom: 18px; display: flex; justify-content: space-between; align-items: flex-end; }
-.bottom button { position: relative; width: 104px; height: 104px; border-radius: 50%; background: var(--glass); font-size: 20px; }
+.bottom { position: absolute; left: 14px; right: 14px; bottom: 18px; display: flex; gap: 10px; align-items: flex-end; }
+.bottom button { position: relative; width: min(24vw, 96px); height: min(24vw, 96px); padding: 0; border-radius: 50%; background: var(--glass); font-size: 20px; }
 #brake { box-shadow: inset 0 0 0 5px #ff6b57; }
 #brake.on { background: #e23b26; transform: scale(0.94); }
 #brake.call { animation: beat 0.5s infinite alternate; }
 @keyframes beat { to { background: #e23b26; transform: scale(1.1); } }
+#horn { width: min(21vw, 84px); height: min(21vw, 84px); font-size: 18px; }
+.right { margin-left: auto; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.bottom #gas { width: min(29vw, 116px); height: min(29vw, 116px); background: #1fa850; box-shadow: inset 0 0 0 5px #8dff9a; font: 400 26px/1 Bungee, sans-serif; }
+#gas.on { background: #ff8a1f; box-shadow: inset 0 0 0 5px #ffe14d; transform: scale(0.94); }
 #horn.on { transform: scale(0.92); }
 #horn.full { background: var(--gold); color: var(--plum); }
 #horn svg { position: absolute; inset: 0; transform: rotate(-90deg); fill: none; stroke: rgba(255, 255, 255, 0.2); stroke-width: 6; }
@@ -85,6 +89,8 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 #horn.full #charge { stroke: #fff; }
 .speed { padding: 4px 14px; border-radius: 14px; background: var(--glass); font-size: 14px; text-align: center; line-height: 1.1; color: var(--gold); }
 .speed b { display: block; min-width: 46px; font: 400 27px/1.1 Bungee, sans-serif; color: #fff; }
+
+.speed.fast { background: #ff8a1f; color: #2b1152; }
 
 /* ---------- menu and cards */
 .sheet { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 34px 20px 24px; }
@@ -112,8 +118,9 @@ dd { margin: 0; text-align: right; color: var(--gold); font-variant-numeric: tab
 @media (max-height: 560px) {
   .foot ul, #best { display: none; }
   .logo { font-size: 48px; }
-  .bottom button { width: 84px; height: 84px; }
-  #tip { bottom: 116px; }
+  .bottom button, #horn { width: 76px; height: 76px; }
+  .bottom #gas { width: 88px; height: 88px; }
+  #tip { bottom: 104px; }
 }
 @media (prefers-reduced-motion: reduce) {
   #lives svg, #brake.call { animation: none; }

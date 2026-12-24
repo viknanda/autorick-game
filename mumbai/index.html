@@ -35,8 +35,11 @@
   <div id="combo" hidden><b></b><span>combo</span><i></i></div>
   <div class="bottom">
     <button id="brake">Brake</button>
-    <div class="speed"><b id="kmh">0</b>km/h</div>
     <button id="horn"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45"/><circle id="charge" cx="50" cy="50" r="45" pathLength="100"/></svg><span>Horn</span></button>
+    <div class="right">
+      <div class="speed" id="speed"><b id="kmh">0</b>km/h</div>
+      <button id="gas">Go!</button>
+    </div>
   </div>
 </div>
 
@@ -46,7 +49,8 @@
     <p id="best"></p>
     <button id="go" class="big" disabled>Loading…</button>
     <ul>
-      <li><b>Drag</b> to steer. Squeeze past traffic for combos.</li>
+      <li><b>Drag</b> to steer. Squeeze past traffic.</li>
+      <li><b>Go!</b> for speed. Close shaves pay double.</li>
       <li><b>Horn</b> makes small vehicles move over.</li>
       <li><b>Brake</b> beside anyone waving on the left.</li>
     </ul>
