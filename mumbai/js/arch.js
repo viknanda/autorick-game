@@ -50,8 +50,8 @@ export function drawArch(svg, w, h, box) {
     y = box.top + size * 0.3;
   const rose = (x) => `<use href="#lotus" x="${x - size / 2}" y="${y - size / 2}" width="${size}" height="${size}"/>`;
   svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
-  svg.innerHTML = `<defs>${lotus}${sprig}</defs>
-    <path class="wall" fill-rule="evenodd" d="M0 0H${w}V${h}H0Z${a.d}Z"/>
+  svg.innerHTML = `<defs>${lotus}${sprig}<linearGradient id="dusk" x2="0.25" y2="1"><stop offset="0" class="dusk-0"/><stop offset="0.42" class="dusk-1"/><stop offset="1" class="dusk-2"/></linearGradient></defs>
+    <path fill="url(#dusk)" fill-rule="evenodd" d="M0 0H${w}V${h}H0Z${a.d}Z"/>
     <path fill="url(#jaal)" fill-rule="evenodd" d="M0 0H${w}V${h}H0Z${a.d}Z"/>
     ${rose(box.x0 + size * 0.5)}${rose(box.x1 - size * 0.5)}
     <path class="edge" d="${a.d}Z"/><path class="groove" d="${a.d}Z"/><path class="beads" d="${a.d}Z"/>`;

@@ -1,7 +1,7 @@
-// Music is two loops: a calm tune for the start screen and a 16 second groove for driving. Horn, engine and effects are made live so they follow the driving.
+// Music is two loops: a dancing tune for the start screen and a 16 second groove for driving. Horn, engine and effects are made live so they follow the driving.
 // The title file runs half a second past its loop, because MP3 adds a little silence at both ends.
 const TRACKS = {
-  title: { file: 'title.mp3', level: 0.6, fade: 0.6, loop: [0.2, 0.2 + 480 / 7] },
+  title: { file: 'title.mp3', level: 0.8, fade: 0.15, loop: [0.05, 0.05 + (32 * 4 * 60) / 122] },
   groove: { file: 'groove.wav', level: 1, fade: 0.05 },
 };
 export class Sound {
@@ -138,7 +138,7 @@ export class Sound {
       g.gain.setValueAtTime(0, t);
       g.gain.linearRampToValueAtTime(level, t + fade);
       s.connect(g).connect(name === 'groove' ? this.music : this.out);
-      s.start();
+      s.start(0, loop ? loop[0] : 0);
       this.now = { name, s, g };
       this.playing = true;
     } catch (e) {

@@ -16,8 +16,8 @@ No build step: serve this folder over HTTP and open `index.html`, for example `n
 - `js/stage.js` camera, lights, effects and picture quality levels.
 - `js/main.js`, `style.css` touch controls and the on-screen display.
 - `js/arch.js` the start screen's palace arch, drawn to fit any screen; the camera points through its opening.
-- `js/sound.js`, `audio/groove.wav`, `audio/title.mp3` live sound effects and two original loops: one for driving, and a calm
-  start screen tune in Raag Bhupali. `audio/silence.wav` plays along
+- `js/sound.js`, `audio/groove.wav`, `audio/title.mp3` live sound effects and two original loops: one for driving, and a dancing
+  start screen tune in Raag Bhupali with dholak and claps. `audio/silence.wav` plays along
   so that iPhones count the game as media; without it the silent switch mutes everything.
 - `fonts/names-*.woff2` hold only the letters of the five city names, so a new city needs its own.
 - `vendor/three.min.js` is three.js 0.188, bundled and minified.

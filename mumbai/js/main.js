@@ -48,6 +48,7 @@ async function fonts() {
     ['Baloo', 'baloo-tamil', 'U+0B82-0BFA'],
     ['Baloo', 'baloo-bengali', 'U+0980-09FE'],
     // the start screen
+    ['Shrikhand', 'shrikhand-latin', 'U+0000-00FF,U+2000-206F'],
     ['Rozha', 'rozha-latin', 'U+0000-00FF,U+2000-206F'],
     ['Rozha', 'rozha-rupee', 'U+20B9'],
     ['Eczar', 'eczar-latin', 'U+0000-00FF,U+2000-206F'],
