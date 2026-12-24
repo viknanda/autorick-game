@@ -1,6 +1,6 @@
 // Shared 3D building blocks: maths helpers, a texture atlas, and a "bake" step that
 // squashes a detailed model into one or two draw calls so a phone can render the whole street.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.min.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from '../vendor/RoundedBoxGeometry.js';
 export { THREE };

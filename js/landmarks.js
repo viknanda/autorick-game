@@ -682,7 +682,7 @@ function central() {
     g.add(M(new THREE.PlaneGeometry(5, 5), face, 0, 19.8, 4.96));
     for (const s of [-1, 1]) g.add(M(new THREE.PlaneGeometry(5, 5), face, s * 3.55, 19.8, 1.4, 0, (s * Math.PI) / 2));
     g.add(M(cyl(0, 5.2, 6.5, 4), rough('#8a2f24'), 0, 27.4, 1.4, 0, Math.PI / 4));
-    g.add(M(box(9, 1.3, 0.1, 0), sign('CHENNAI CENTRAL  சென்னை', '#ffd21a', '#111', 760), 0, 10.7, 5.2));
+    g.add(M(box(9, 1.3, 0.1, 0), sign('CHENNAI CENTRAL  சென்னை சென்ட்ரல்', '#ffd21a', '#111', 760), 0, 10.7, 5.2));
   });
   for (let i = 0; i < 5; i++) bystander(S, R, -8.3, -6 - i * 8, -1);
   cart(S, R, -7, -38, -1);

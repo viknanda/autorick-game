@@ -1,10 +1,11 @@
 // The phone as a pedal: tip the top away from you to speed up, towards you to ease off and brake.
-// Measured from however the phone was held when the ride began, so it works sitting or lying down.
+// Measured from a level the player sets, so it works sitting or lying down.
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const DEAD = 6, // degrees either way that just cruise
   FULL = 18, // full throttle
   STOP = 14; // brake
 const RAD = Math.PI / 180;
+const wrap = (d) => ((((d + 180) % 360) + 360) % 360) - 180;
 
 /** How steeply the screen stands, in degrees: 0 lying flat on a table, 90 upright. */
 export function pitch(beta, gamma, turned = 0) {
@@ -20,7 +21,9 @@ export class Tilt {
   constructor() {
     this.state = 'none'; // none: cannot be used here; ask: the page must ask first; ready: only the browser asks; on
     this.lean = 0; // degrees, forwards is positive
-    this.from = null;
+    this.now = null; // how steeply the phone stands, in degrees
+    this.from = null; // the same, when level
+    this.set = false; // did the player choose that level?
     this.gas = this.brake = false;
     this.hear = (e) => this.heard(e);
   }
@@ -67,9 +70,20 @@ export class Tilt {
     this.lean = 0;
     return false;
   }
-  /** However the phone is held right now is cruising. */
+  /** The player says: however the phone is held right now is level. */
+  level() {
+    this.centre();
+    this.from = this.calm;
+    this.set = true;
+  }
+  /** Is there a level, and is the phone still held roughly that way? */
+  get levelled() {
+    return this.set && Math.abs(wrap(this.from - this.now)) < 8;
+  }
+  /** Forget the level. Until a new one is set, the next reading stands in for it. */
   centre() {
     this.from = null;
+    this.set = false;
     this.gas = this.brake = false;
     this.lean = 0;
   }
@@ -81,8 +95,9 @@ export class Tilt {
       this.now = null;
       this.centre();
     }
-    const p = pitch(e.beta, e.gamma, turned),
-      wrap = (d) => ((((d + 180) % 360) + 360) % 360) - 180;
+    const p = pitch(e.beta, e.gamma, turned);
+    // a slower copy, because the tap that sets the level also jogs the phone
+    this.calm = this.now == null ? p : this.calm + wrap(p - this.calm) * 0.08;
     this.now = this.now == null ? p : this.now + wrap(p - this.now) * 0.35;
     this.from ??= this.now;
     this.lean = wrap(this.from - this.now);

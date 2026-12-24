@@ -1,13 +1,13 @@
 {
   "name": "AutoRick: Tour of India",
   "short_name": "AutoRick",
-  "description": "An experimental mobile web arcade rickshaw runner inspired by Mumbai traffic.",
+  "description": "Drive a rickshaw through five Indian cities in 3D: weave, honk, and pick up passengers.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#050b10",
-  "theme_color": "#FF9800",
+  "background_color": "#5c0a4e",
+  "theme_color": "#f5286e",
   "categories": ["games", "arcade"],
   "icons": [
     {

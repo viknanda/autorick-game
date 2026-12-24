@@ -1,280 +1,149 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>AutoRick Tour of India | Kids Rickshaw Arcade Game</title>
-  <!-- Google Fonts for Modern, Playful Typography -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <!-- PWA & Mobile Web App Meta Tags -->
-  <meta name="theme-color" content="#FF9800">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="AutoRick">
-  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-  <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="style.css?v=18">
+<meta charset="utf-8">
+<title>AutoRick: Tour of India</title>
+<meta name="description" content="Drive a rickshaw through Mumbai, Delhi, Bengaluru, Chennai and Kolkata in 3D. Weave through traffic, honk, pick up passengers and collect fares and tips. Free, on phones and computers.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#f5286e">
+<meta property="og:title" content="AutoRick: Tour of India">
+<meta property="og:description" content="Drive a rickshaw through five Indian cities in 3D.">
+<meta property="og:image" content="https://viknanda.github.io/autorick-game/assets/icon-512.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="AutoRick">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="icon" href="assets/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div id="app-container">
-    <!-- Main Game Container (aspect-ratio locked) -->
-    <div id="game-container">
-      
-      <!-- Canvas for game graphics -->
-      <canvas id="game-canvas"></canvas>
+<canvas id="view" aria-label="A rickshaw on a busy city street"></canvas>
+<div id="shade"></div>
 
-      <!-- Heads-Up Display (HUD) -->
-      <div id="game-hud" class="hidden">
-        <!-- Top Stats Bar -->
-        <div class="hud-top-bar">
-          <div class="hud-card score-card">
-            <span class="label">RUPEES</span>
-            <span id="score-val" class="value">₹ 0</span>
-          </div>
-          
-          <div class="hud-card health-card">
-            <div class="health-header">
-              <span class="label">HEALTH</span>
-              <span id="health-num" class="health-num">100%</span>
-            </div>
-            <div class="gauge-bar-outer">
-              <div id="health-bar" class="gauge-bar-inner health" style="width: 100%;"></div>
-            </div>
-          </div>
+<div id="hud" hidden>
+  <div class="top">
+    <div class="meter"><b>Fare meter</b><output id="money">₹0</output></div>
+    <div id="lives" role="img" aria-label="Lucky charms left"></div>
+    <button id="pause" aria-label="Pause"><i></i><i></i></button>
+  </div>
+  <div id="ride" hidden>
+    <img id="face" alt="">
+    <div class="info">
+      <p><strong id="dest"></strong><span id="dist"></span></p>
+      <div class="bar"><i id="time"></i></div>
+      <p id="line"></p>
+    </div>
+    <svg id="mood" viewBox="0 0 40 40" role="img" aria-label="Passenger mood"><circle cx="20" cy="20" r="18"/><ellipse cx="13.5" cy="16" rx="2.6" ry="3.4"/><ellipse cx="26.5" cy="16" rx="2.6" ry="3.4"/><path d=""/></svg>
+  </div>
+  <div id="call" hidden><img id="callface" alt=""><p><strong id="callname"></strong><span id="calltext"></span></p></div>
+  <div id="bubble" hidden></div>
+  <div id="pops" aria-live="polite"></div>
+  <div id="tip" hidden></div>
+  <svg id="demo" class="tipping" viewBox="0 0 300 190" aria-hidden="true" hidden></svg>
+  <div id="combo" hidden><b></b><span>combo</span><i></i></div>
+</div>
+<div id="bars" hidden>
+  <button id="left" aria-label="Turn left"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3L4 12L15 21V15.5H21V8.5H15Z"/></svg>Left</span></button>
+  <button id="horn"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45"/><circle id="charge" cx="50" cy="50" r="45" pathLength="100"/></svg><span>Horn</span></button>
+  <p id="speed"><b id="kmh">0</b>km/h</p>
+  <button id="chai" aria-label="Chai turbo"><svg viewBox="0 0 60 70" aria-hidden="true"><defs><clipPath id="cup"><path d="M12 12H48L43 60H17Z"/></clipPath></defs><g clip-path="url(#cup)"><rect width="60" height="70" fill="rgba(255,255,255,.2)"/><rect id="tea" width="60" height="70" y="60" fill="#c8702a"/></g><path d="M20 14L23 58M30 14V58M40 14L37 58" stroke="rgba(255,255,255,.35)" stroke-width="2"/><path d="M10 10H50L44.5 62H15.5Z" fill="none" stroke="#fff" stroke-width="3.5" stroke-linejoin="round"/></svg></button>
+  <button id="right" aria-label="Turn right"><span>Right<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3L20 12L9 21V15.5H3V8.5H9Z"/></svg></span></button>
+  <p id="pedal">Cruising</p>
+</div>
 
-          <div class="hud-card speed-card">
-            <span class="label">SPEED</span>
-            <span id="speed-val" class="value">0 km/h</span>
-          </div>
-        </div>
+<main id="menu" class="sheet">
+  <svg id="arch" aria-hidden="true"></svg>
+  <h1>AutoRick</h1>
+  <div id="window">
+    <ul id="how" hidden>
+      <li id="how-turn"><b>Hold a side</b> to turn that way.</li>
+      <li id="how-speed"></li>
+      <li id="how-horn"><b>Horn</b> clears small vehicles.</li>
+      <li><b>Stop</b> on the left for passengers.</li>
+      <li id="how-chai"><b>Chai</b> is turbo. Tap it when full.</li>
+      <li><button id="practise">Practise the controls</button></li>
+      <li hidden><button id="install">Install the app</button></li>
+    </ul>
+  </div>
+  <div class="foot">
+    <h2 class="plate"><span id="city">Mumbai</span> <span id="own"></span></h2>
+    <p id="twist"></p>
+    <div id="cities" class="when" role="group" aria-label="City"></div>
+    <div class="when" role="group" aria-label="When to drive"><button id="sunset">Sunset</button><button id="monsoon">Monsoon night</button></div>
+    <button id="go" class="big" disabled>Loading…</button>
+    <div class="pair"><button id="shop">Garage <b id="wallet"></b></button><button id="help" aria-expanded="false" aria-controls="how">How to play</button><button id="tune" aria-label="Turn sound on"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="horn" d="M4 9.5H8L13 5V19L8 14.5H4Z"/><path class="waves" d="M16.2 9A4.3 4.3 0 0 1 16.2 15M18.7 6.5A7.8 7.8 0 0 1 18.7 17.5"/><path class="off" d="M16.5 9.5L21.5 14.5M21.5 9.5L16.5 14.5"/></svg></button></div>
+    <p id="best"></p>
+  </div>
+</main>
 
-        <!-- Floating Notifications Container (Centered, non-overlapping) -->
-        <div class="hud-alerts-container">
-          <!-- Chai Shield Gauge -->
-          <div class="gauge-container shield-gauge hidden" id="shield-gauge-container">
-            <span class="gauge-label">Chai Shield! ☕</span>
-            <div class="gauge-bar-outer">
-              <div id="shield-bar" class="gauge-bar-inner shield" style="width: 0%;"></div>
-            </div>
-          </div>
+<section id="garage" hidden>
+  <header><button id="back" aria-label="Back to the start"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4L7 12L15 20" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></button><h2>Garage</h2><output id="cash" aria-label="Money in your wallet"></output></header>
+  <div class="bay">
+    <div id="tabs"><button data-tab="ride">Rickshaws</button><button data-tab="paint">Paint</button><button data-tab="upgrade">Upgrades</button></div>
+    <ul id="shelf"></ul>
+    <button id="drive" class="big">Start driving</button>
+  </div>
+</section>
 
-          <!-- Passenger Status Overlay -->
-          <div id="passenger-status" class="hud-card passenger-card hidden">
-            <span class="passenger-icon">🛺👨‍✈️</span>
-            <span id="passenger-msg" class="passenger-text">Drop passenger at Metro Station!</span>
-          </div>
+<section id="ask" class="sheet" hidden>
+  <div class="panel">
+    <h2>Use the phone as your pedal?</h2>
+    <svg id="show" class="tipping" viewBox="0 0 300 190" aria-hidden="true"></svg>
+    <p id="does"></p>
+    <p>Tip the top <b>away from you</b> to speed up, and <b>towards you</b> to slow down and brake. Your thumbs only steer.</p>
+    <button id="yes" class="big">Use tilt</button>
+    <button id="no" class="plain">Play without tilt</button>
+  </div>
+</section>
 
-          <!-- Sacred Cow Blessing Toast Overlay -->
-          <div id="blessing-toast" class="hud-card blessing-card hidden">
-            <span class="blessing-icon">🌸🐮🙏</span>
-            <span id="blessing-msg" class="blessing-text">Gau Mata's Blessing! +Health & ₹50</span>
-          </div>
-        </div>
-
-        <!-- HUD Bottom Actions (Pinned to bottom) -->
-        <div class="hud-bottom-actions">
-          <button id="hud-exit-btn" class="hud-card action-btn exit-card">
-            <span class="label">EXIT</span>
-            <span class="value">🏠 MENU</span>
-          </button>
-          <div class="hud-card meter-card">
-            <span class="label">DISTANCE</span>
-            <span id="distance-val" class="value">0.0 km</span>
-          </div>
-          <button id="camera-toggle-btn" class="hud-card action-btn camera-card">
-            <span class="label">CAMERA</span>
-            <span id="camera-val" class="value">3D VIEW</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Start / Splash Screen Overlay -->
-      <div id="start-screen" class="overlay">
-        <div class="overlay-card start-card">
-          <div class="splash-banner">
-            <img src="assets/autorick_splash.png" alt="AutoRick Tour of India Splash Banner" class="splash-image">
-          </div>
-          
-          <h1 class="game-title">AutoRick Tour of India</h1>
-          <p class="game-subtitle">The Ultimate Indian Road Trip for Kids!</p>
-
-          <!-- Merged Carousel Route Selection + Start Button -->
-          <div class="carousel-container">
-            <div class="carousel-label">Select Route & Start Tour! 🗺️</div>
-            <div class="route-carousel">
-              <div class="route-card pulse-hover" data-city="mumbai">
-                <div class="card-glow-overlay"></div>
-                <span class="route-emoji">🌊</span>
-                <span class="route-name">MUMBAI</span>
-                <span class="route-landmark">Sea Link</span>
-              </div>
-              <div class="route-card pulse-hover" data-city="delhi">
-                <div class="card-glow-overlay"></div>
-                <span class="route-emoji">🕌</span>
-                <span class="route-name">DELHI</span>
-                <span class="route-landmark">Red Fort</span>
-              </div>
-              <div class="route-card pulse-hover" data-city="bangalore">
-                <div class="card-glow-overlay"></div>
-                <span class="route-emoji">💻</span>
-                <span class="route-name">BENGALURU</span>
-                <span class="route-landmark">Tech Park</span>
-              </div>
-              <div class="route-card pulse-hover" data-city="chennai">
-                <div class="card-glow-overlay"></div>
-                <span class="route-emoji">🛕</span>
-                <span class="route-name">CHENNAI</span>
-                <span class="route-landmark">Clock Tower</span>
-              </div>
-              <div class="route-card pulse-hover" data-city="kolkata">
-                <div class="card-glow-overlay"></div>
-                <span class="route-emoji">🌉</span>
-                <span class="route-name">KOLKATA</span>
-                <span class="route-landmark">Howrah Bridge</span>
-              </div>
-            </div>
-          </div>
-
-          <div class="menu-buttons" style="margin-top: 14px;">
-            <button id="how-to-play-btn" class="btn secondary-btn" style="width: 100%;">How To Play 📖</button>
-            <!-- Merged Audio Controller button -->
-            <button id="audio-toggle-btn" class="btn sound-btn" style="width: 100%; margin-top: 8px;">Audio: Sounds & Music ON 🔊⚡</button>
-            <button id="pwa-install-btn" class="btn secondary-btn hidden" style="width: 100%; margin-top: 8px; border: 1.5px solid #FF9800; color: #FFB74D; font-weight: 800;">📲 Install App (Play Offline)</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- How to Play Overlay -->
-      <div id="how-to-play-screen" class="overlay hidden">
-        <div class="overlay-card glassmorphic">
-          <h2 style="margin-top: 0; font-size: 24px;">How To Drive! 🛺</h2>
-          
-          <div class="visual-instructions">
-            <!-- Steering controls visual -->
-            <div class="visual-row">
-              <div class="visual-keys">
-                <kbd class="key-cap">◀</kbd>
-                <kbd class="key-cap">▶</kbd>
-                <span class="key-or">or</span>
-                <kbd class="key-cap">A</kbd>
-                <kbd class="key-cap">D</kbd>
-              </div>
-              <div class="visual-action">Steer Left & Right in traffic</div>
-            </div>
-            
-            <!-- Honking controls visual -->
-            <div class="visual-row">
-              <div class="visual-keys">
-                <kbd class="key-cap space-key">SPACEBAR</kbd>
-                <span class="key-or">or</span>
-                <kbd class="key-cap">H</kbd>
-              </div>
-              <div class="visual-action">Honk Horn! 📢 (Alert traffic & clear path)</div>
-            </div>
-
-            <hr class="visual-divider">
-
-            <!-- Collectibles grid -->
-            <h3 style="font-size: 16px; margin: 12px 0 6px 0; text-align: center;">Pickups & Blessings! 🎒</h3>
-            <div class="visual-items-grid">
-              <div class="visual-item-badge">
-                <span class="badge-icon">🐮</span>
-                <span class="badge-title">Gau Mata</span>
-                <span class="badge-desc">Holy Blessing (+HP/₹)</span>
-              </div>
-              <div class="visual-item-badge">
-                <span class="badge-icon">☕</span>
-                <span class="badge-title">Chai</span>
-                <span class="badge-desc">Turbo & Shield</span>
-              </div>
-              <div class="visual-item-badge">
-                <span class="badge-icon">🫓</span>
-                <span class="badge-title">Samosa</span>
-                <span class="badge-desc">Heal Health</span>
-              </div>
-              <div class="visual-item-badge">
-                <span class="badge-icon">🪙</span>
-                <span class="badge-title">Coins</span>
-                <span class="badge-desc">Rupees (₹)</span>
-              </div>
-            </div>
-          </div>
-          
-          <button id="back-to-menu-btn" class="btn primary-btn" style="margin-top: 16px; width: 100%;">Got It! Let's Drive 👍</button>
-        </div>
-      </div>
-
-      <!-- Game Over Screen Overlay -->
-      <div id="game-over-screen" class="overlay hidden">
-        <div class="overlay-card gameover-card glassmorphic">
-          <h2 class="gameover-title">Chakka Jam! (Game Over) 🛑</h2>
-          <p class="gameover-message">Your rickshaw broke down or got stuck in traffic!</p>
-          
-          <div class="stats-summary">
-            <div class="summary-item">
-              <span class="summary-label">Coins Collected</span>
-              <span id="final-score" class="summary-value">₹ 0</span>
-            </div>
-            <div class="summary-item">
-              <span class="summary-label">Total Distance</span>
-              <span id="final-distance" class="summary-value">0 km</span>
-            </div>
-          </div>
-
-          <div class="menu-buttons">
-            <button id="retry-btn" class="btn primary-btn pulse-anim">Drive Again! 🔄</button>
-            <button id="exit-btn" class="btn secondary-btn">Main Menu 🏠</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- On-Screen Mobile Touch Controls -->
-      <div id="touch-controls" class="hidden">
-        <div class="touch-row">
-          <button id="left-pad" class="touch-btn steer-btn">◀</button>
-          <button id="horn-pad" class="touch-btn horn-btn">📯 HORN</button>
-          <button id="right-pad" class="touch-btn steer-btn">▶</button>
-        </div>
-      </div>
-
+<section id="level" class="sheet" hidden>
+  <div class="panel">
+    <h2>Set your level</h2>
+    <svg id="live" class="tipping" viewBox="0 0 300 190" role="img" aria-label="Your phone, moving as you move it"></svg>
+    <p id="hold"></p>
+    <button id="set" class="big">This is level</button>
+    <div class="ways">
+      <p><svg id="way-fwd" class="tipping" viewBox="0 0 300 190" aria-hidden="true"></svg>Tip forward: faster</p>
+      <p><svg id="way-back" class="tipping" viewBox="0 0 300 190" aria-hidden="true"></svg>Tip back: brake</p>
     </div>
   </div>
+</section>
 
-  <script src="audio.js?v=18"></script>
-  <script src="game.js?v=18"></script>
-
-  <!-- PWA Service Worker & Install Handler -->
-  <script>
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./service-worker.js')
-          .then((reg) => console.log('[PWA] Service Worker registered in scope:', reg.scope))
-          .catch((err) => console.warn('[PWA] Service Worker registration failed:', err));
-      });
-    }
-
-    let deferredPrompt = null;
-    const installBtn = document.getElementById('pwa-install-btn');
-    window.addEventListener('beforeinstallprompt', (e) => {
-      e.preventDefault();
-      deferredPrompt = e;
-      if (installBtn) {
-        installBtn.classList.remove('hidden');
-      }
-    });
-
-    if (installBtn) {
-      installBtn.addEventListener('click', async () => {
-        if (!deferredPrompt) return;
-        deferredPrompt.prompt();
-        const { outcome } = await deferredPrompt.userChoice;
-        if (outcome === 'accepted') {
-          installBtn.classList.add('hidden');
-        }
-        deferredPrompt = null;
-      });
-    }
-  </script>
+<section id="card" class="sheet" hidden>
+  <div class="panel">
+    <h2 id="title"></h2>
+    <p id="sub"></p>
+    <dl id="stats"></dl>
+    <button id="again" class="big"></button>
+    <button id="tuneup" class="second">Garage</button>
+    <button id="relevel" class="second">Set level again</button>
+    <button id="pedals" class="second"></button>
+    <button id="mute" class="plain"></button>
+    <button id="quit" class="plain">End this shift</button>
+    <p id="perf"></p>
+  </div>
+</section>
+<script>
+// If the 3D game cannot start, say so instead of leaving a dead button.
+window.addEventListener('error', (e) => window.fail && fail(e.message));
+window.addEventListener('unhandledrejection', (e) => window.fail && fail(e.reason && e.reason.message));
+function fail(why) {
+  if (window.ready) return;
+  const b = document.getElementById('go');
+  b.disabled = true;
+  b.textContent = 'Could not start';
+  const best = document.getElementById('best');
+  best.textContent = 'The 3D view did not load on this device' + (why ? ': ' + why : '.');
+  if (window !== parent || window.claude) return;
+  const old = document.createElement('a');
+  old.href = 'classic/';
+  old.textContent = 'Play the classic AutoRick instead';
+  best.append(document.createElement('br'), old);
+}
+setTimeout(() => window.ready || window.loading || fail('the game files did not arrive'), 15000);
+</script>
+<script type="module" src="js/main.js"></script>
 </body>
 </html>

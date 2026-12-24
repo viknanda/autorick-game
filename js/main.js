@@ -6,6 +6,7 @@ import { Sound } from './sound.js';
 import { LOOKS } from './looks.js';
 import { CITIES, cityById } from './cities.js';
 import { Tilt } from './tilt.js';
+import { drawPhone, demo } from './phone.js';
 import { drawArch } from './arch.js';
 import { Garage, RIDES, PAINTS, UPGRADES, account } from './garage.js';
 
@@ -34,9 +35,11 @@ const sound = new Sound();
 // Players from before the garage opened start with the money from their best shift.
 const garage = new Garage(store.get('garage') || { cash: store.get('best') || 0 }, (s) => store.set('garage', s));
 const tilt = new Tilt();
+const desk = matchMedia('(hover: hover) and (pointer: fine)').matches; // a computer: keys, not thumbs
 // how to brake, in words, for whichever controls are in use
 const how = {
   get brake() {
+    if (desk) return 'hold the down arrow';
     return tilt.state === 'on' ? 'tip the phone back' : 'hold both sides';
   },
 };
@@ -229,8 +232,8 @@ const on = {
   },
   chaiReady() {
     sound.ready();
-    if (!learnt.turbo) teach('turbo', 'Your chai is ready! Tap the glass for turbo', 5);
-    else pop('Chai ready!', 'Tap the glass', 'good');
+    if (!learnt.turbo) teach('turbo', `Your chai is ready! ${desk ? 'Press E' : 'Tap the glass'} for turbo`, 5);
+    else pop('Chai ready!', desk ? 'Press E' : 'Tap the glass', 'good');
   },
   notYet: () => tip('Close shaves, coins and fares fill the glass', 2),
   turbo() {
@@ -253,12 +256,12 @@ const on = {
   splash(p) {
     sound.splash();
     stage.splash(p.x, p.s);
-    pop('Chhapaak!', sim.turbo > 0 ? '' : 'Slippery!', 'cool');
+    pop('Chhapak!', sim.turbo > 0 ? '' : 'Slippery!', 'cool');
   },
   parted: ({ n, cash }) => pop('POM POM!', `${n > 1 ? 'Traffic parted' : 'Side please'}  +₹${cash}`, 'good'),
   shave({ cash, combo, super: s, racing }) {
     sound.shave(combo);
-    pop(s ? 'Baal baal bache!' : city.words.shaves[combo % city.words.shaves.length], `+₹${cash}${racing ? ', double for speed' : ''}`, s ? 'cool' : '');
+    pop(s ? city.words.near : city.words.shaves[combo % city.words.shaves.length], `+₹${cash}${racing ? ', double for speed' : ''}`, s ? 'cool' : '');
     if (sim.rider?.who.likes.shave) say(sim.rider.who.say.shave || '');
   },
   mood({ what, up }) {
@@ -390,7 +393,7 @@ function hud(dt) {
       box = $('hud').getBoundingClientRect(),
       x = clamp(p.x - box.left - 30, 8, box.width - 228);
     b.hidden = p.behind;
-    b.style.transform = `translate(${x}px, ${Math.max(p.y - b.offsetHeight - 14, $('tip').hidden ? 190 : 242)}px)`;
+    b.style.transform = `translate(${x}px, ${Math.max(p.y - box.top - b.offsetHeight - 14, $('tip').hidden ? 190 : 242)}px)`;
   }
 }
 
@@ -429,6 +432,7 @@ $('cities').replaceChildren(
 signpost(city);
 function toMenu() {
   mode = 'menu';
+  hush();
   signpost(city);
   sim = new Sim(undefined, undefined, 0, undefined, city);
   sim.s = LOOKS[city.id].menu; // wait beside something worth looking at
@@ -437,7 +441,7 @@ function toMenu() {
   stage.reset();
   pickWeather(monsoon);
   $('menu').hidden = false;
-  $('hud').hidden = $('bars').hidden = $('ask').hidden = $('card').hidden = $('garage').hidden = true;
+  $('hud').hidden = $('bars').hidden = $('ask').hidden = $('level').hidden = $('card').hidden = $('garage').hidden = true;
   help(false);
   frameMenu();
   sound.play('title');
@@ -461,8 +465,7 @@ function start() {
   lives();
   mode = 'run';
   perf.start();
-  tilt.centre();
-  lesson = learnt.sides ? null : practice();
+  lesson = learnt.tilts ? null : practice();
 }
 function card(title, sub, stats, button) {
   $('title').textContent = title;
@@ -474,6 +477,7 @@ function card(title, sub, stats, button) {
   $('mute').textContent = sound.muted ? 'Turn sound on' : 'Turn sound off';
   $('pedals').hidden = tilt.state === 'none';
   $('pedals').textContent = tilt.state === 'on' ? 'Turn tilt off' : 'Turn tilt on';
+  $('relevel').hidden = tilt.state !== 'on' || mode !== 'pause';
   $('quit').textContent = mode === 'pause' ? 'End this shift' : 'Back to the start';
   $('perf').textContent = [perf.text(), sound.status()].filter(Boolean).join(', ');
   $('tuneup').hidden = mode === 'pause';
@@ -511,22 +515,60 @@ function results() {
 }
 /** Start driving, asking about tilt first if this phone can do it and the player has not said. */
 async function ready() {
-  if (tilt.state === 'none' || tilt.state === 'on' || store.get('tilt') === 'off') return start();
+  if (tilt.state === 'none' || tilt.state === 'on' || store.get('tilt') === 'off') return setLevel(start);
   // a page that has just been opened may only listen after a tap, so a player who said yes is not asked again here
   if (store.get('tilt') === 'on' && tilt.state === 'ready') {
     await tilt.start();
-    return start();
+    return setLevel(start);
   }
   sound.wake();
-  $('garage').hidden = $('card').hidden = true;
-  $('menu').hidden = $('ask').hidden = false;
+  sheet('ask');
+  const stop = demo($('show'), POSES, (word) => {
+    $('does').textContent = word;
+    $('does').className = /forward/.test(word) ? 'go' : /back/.test(word) ? 'stop' : '';
+  });
+  new MutationObserver((_, me) => $('ask').hidden && (stop(), me.disconnect())).observe($('ask'), { attributeFilter: ['hidden'] });
+}
+/** Put one of the questions before a ride on top of the start screen. */
+function sheet(id) {
+  $('garage').hidden = $('card').hidden = $('ask').hidden = $('level').hidden = true;
+  if (mode !== 'pause') $('menu').hidden = false;
+  $(id).hidden = false;
+}
+// degrees forward, seconds, and what the rickshaw does
+const POSES = [
+  [0, 1.3, 'Level: cruise'],
+  [22, 2, 'Tip forward: faster'],
+  [0, 1.1, 'Level: cruise'],
+  [-20, 2, 'Tip back: slow, then brake'],
+];
+/** Let the player set which way of holding the phone is level, unless that is known already. */
+function setLevel(then) {
+  if (tilt.state !== 'on' || tilt.levelled) return then();
+  sheet('level');
+  const wide = innerWidth > innerHeight;
+  drawPhone($('way-fwd'), 26, 48, wide);
+  drawPhone($('way-back'), 68, 48, wide);
+  const watch = () => {
+    if ($('level').hidden) return;
+    requestAnimationFrame(watch);
+    drawPhone($('live'), tilt.now, null, wide);
+    $('hold').textContent =
+      tilt.now < 15 ? 'Lift the top a little, so there is room to tip it forward.' : tilt.now > 78 ? 'Lean it back a little, so there is room to tip it back.' : 'Hold the phone the way you like to play, then tap the button.';
+  };
+  watch();
+  $('set').onclick = () => {
+    tilt.level();
+    $('level').hidden = true;
+    then();
+  };
 }
 $('yes').onclick = async () => {
   store.set('tilt', 'on'); // before asking, because claude.ai reloads the page after a yes
   $('yes').disabled = true;
   await tilt.start();
   $('yes').disabled = false;
-  start();
+  setLevel(start);
 };
 $('no').onclick = () => {
   store.set('tilt', 'off');
@@ -541,21 +583,27 @@ $('pedals').onclick = async () => {
     await tilt.start();
   }
   const can = tilt.state !== 'none';
+  $('relevel').hidden = tilt.state !== 'on' || mode !== 'pause';
   $('pedals').textContent = !can ? 'Tilt is not available here' : tilt.state === 'on' ? 'Turn tilt off' : 'Turn tilt on';
 };
 $('practise').onclick = (e) => {
-  delete learnt.sides;
+  delete learnt.tilts;
   ready();
 };
 $('go').onclick = ready;
 $('pause').onclick = pause;
 $('again').onclick = () => {
   if (mode !== 'pause') return ready();
+  setLevel(() => {
+    $('card').hidden = true;
+    sound.resume();
+    perf.gap();
+    mode = 'run';
+  });
+};
+$('relevel').onclick = () => {
   tilt.centre();
-  $('card').hidden = true;
-  sound.resume();
-  perf.gap();
-  mode = 'run';
+  $('again').onclick();
 };
 $('mute').onclick = () => {
   sound.mute(!sound.muted);
@@ -579,7 +627,12 @@ function tuneButton() {
   $('tune').setAttribute('aria-label', on ? 'Turn sound off' : 'Turn sound on');
 }
 function help(show) {
-  $('how-speed').innerHTML = tilt.state === 'none' || store.get('tilt') === 'off' ? '<b>Hold both sides</b> to brake.' : '<b>Tip</b> forward for speed, back to brake.';
+  if (desk) {
+    $('how-turn').innerHTML = '<b>Left and right arrows</b> to turn.';
+    $('how-horn').innerHTML = '<b>Space</b> honks: small vehicles move over.';
+    $('how-chai').innerHTML = '<b>E</b> is chai turbo, when the glass is full.';
+  }
+  $('how-speed').innerHTML = desk ? '<b>Down arrow</b> to brake, <b>up</b> for speed.' : tilt.state === 'none' || store.get('tilt') === 'off' ? '<b>Hold both sides</b> to brake.' : '<b>Tip</b> forward for speed, back to brake.';
   $('how').hidden = !show;
   $('help').setAttribute('aria-expanded', show);
   $('help').textContent = show ? 'Got it' : 'How to play';
@@ -773,16 +826,21 @@ let lesson = null;
 function practice() {
   const x0 = () => (lesson.x ??= sim.x);
   const steps = [
-    { say: 'Hold the left side to turn left', try: 'left', done: () => sim.x < x0() - 1.1 },
-    { say: 'Now hold the right side to turn right', try: 'right', done: () => sim.x > x0() + 1.1 },
+    { say: desk ? 'Hold the left arrow key to turn left' : 'Hold the left side to turn left', try: 'left', done: () => sim.x < x0() - 1.1 },
+    { say: desk ? 'Now the right arrow key to turn right' : 'Now hold the right side to turn right', try: 'right', done: () => sim.x > x0() + 1.1 },
     ...(tilt.state === 'on'
       ? [
-          { say: 'Tip the top of the phone away from you to speed up', done: (dt) => tilt.gas && (lesson.held += dt) > 0.8 },
-          { say: 'Tip it back towards you to brake', done: () => sim.braking && sim.v < 12 },
+          { say: 'Tip the top of the phone away from you to speed up', show: [[0, 0.5], [22, 1.6]], done: (dt) => tilt.gas && (lesson.held += dt) > 0.8 },
+          { say: 'Tip it back towards you to brake', show: [[0, 0.5], [-20, 1.6]], done: () => sim.braking && sim.v < 12 },
         ]
-      : [{ say: 'It speeds up by itself. Hold both sides to brake', try: 'both', done: () => sim.braking && sim.v < 12 }]),
+      : [{ say: `It speeds up by itself. ${desk ? 'Hold the down arrow' : 'Hold both sides'} to brake`, try: 'both', done: () => sim.braking && sim.v < 12 }]),
   ];
   return { steps, i: 0, t: 0, held: 0, wait: 0.6 };
+}
+/** Put the practice's moving picture away. */
+function hush() {
+  lesson?.stop?.();
+  $('demo').setAttribute('hidden', ''); // drawings have no .hidden of their own
 }
 function teachStep(dt) {
   const l = lesson,
@@ -797,7 +855,7 @@ function teachStep(dt) {
     if (!q) {
       // off we go: the traffic and the first passenger start from here
       lesson = null;
-      learnt.sides = 1;
+      learnt.tilts = 1;
       store.set('learnt', learnt);
       sim.nextStop = sim.s + 150;
       sim.nextCow = sim.s + 330;
@@ -806,6 +864,10 @@ function teachStep(dt) {
       return;
     }
     l.x = null;
+    if (q.show) {
+      $('demo').removeAttribute('hidden');
+      l.stop = demo($('demo'), q.show);
+    }
     l.t = l.held = 0;
   }
   tip(q.say, 0.3);
@@ -814,8 +876,9 @@ function teachStep(dt) {
   if (!ok && l.t < 14) return; // stuck? move on and let them drive
   if (ok) {
     sound.bell();
-    pop(l.i === l.steps.length - 1 ? 'Chalo!' : 'Shabash!', l.i === l.steps.length - 1 ? 'Your first passenger is ahead' : '', 'good');
+    pop(l.i === l.steps.length - 1 ? city.words.go : 'Shabash!', l.i === l.steps.length - 1 ? 'Your first passenger is ahead' : '', 'good');
   }
+  hush();
   l.i++;
   l.wait = 0.9;
 }
@@ -893,7 +956,7 @@ function tick(real) {
     if (lesson) teachStep(dt);
     sim.update(dt);
     if (!lesson && !learnt.horn && sim.cars.some((c) => !c.big && c.kind !== 'cow' && c.s > sim.s + 8 && c.s < sim.s + 26 && Math.abs(c.x - sim.x) < 1.3))
-      teach('horn', 'Squeeze the horn and they will move over', 4);
+      teach('horn', (desk ? 'Press space to honk' : 'Squeeze the horn') + ' and they will move over', 4);
   } else if (mode === 'menu') {
     sim.t += dt;
     sim.v = 8;
@@ -907,6 +970,17 @@ function tick(real) {
   sound.drive(sim.v, mode === 'run', (sim.gas || sim.turbo > 0) && !sim.braking);
   sound.rain(mode === 'run' || mode === 'over' ? sim.rain : 0);
 }
+// ---------- as an app on its own web page: works offline, and can be put on the home screen
+if (window === parent && !window.claude && 'serviceWorker' in navigator)
+  navigator.serviceWorker.register('service-worker.js').catch((e) => console.warn('Will not work offline', e));
+addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  $('install').parentNode.hidden = false;
+  $('install').onclick = async () => {
+    e.prompt();
+    if ((await e.userChoice).outcome === 'accepted') $('install').parentNode.hidden = true;
+  };
+});
 window.game = { tick, tilt, sound, garage, get sim() { return sim; }, get stage() { return stage; }, get city() { return city; }, travel: (id) => travel(cityById(id)) };
 boot().catch((e) => {
   console.error(e);
