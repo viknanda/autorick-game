@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AutoRick 2.0: Mumbai</title>
+<meta name="claude:search" content="AutoRick 2.0 is a playable 3D rickshaw driving game set on a sunset Mumbai street. Drag to steer through traffic, brake to pick up passengers, honk to part the cars and collect fares and tips. Bright truck-art colours, an endless runner and arcade taxi game.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#2a1648">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.min.js"}}</script>
+</head>
+<body>
+<canvas id="view" aria-label="A rickshaw on a Mumbai street"></canvas>
+<div id="shade"></div>
+
+<div id="hud" hidden>
+  <div class="top">
+    <div class="meter"><b>Fare meter</b><output id="money">₹0</output></div>
+    <div id="lives" role="img" aria-label="Lucky charms left"></div>
+    <button id="pause" aria-label="Pause"><i></i><i></i></button>
+  </div>
+  <div id="ride" hidden>
+    <img id="face" alt="">
+    <div class="info">
+      <p><strong id="dest"></strong><span id="dist"></span></p>
+      <div class="bar"><i id="time"></i></div>
+      <p id="line"></p>
+    </div>
+    <svg id="mood" viewBox="0 0 40 40" role="img" aria-label="Passenger mood"><circle cx="20" cy="20" r="18"/><ellipse cx="13.5" cy="16" rx="2.6" ry="3.4"/><ellipse cx="26.5" cy="16" rx="2.6" ry="3.4"/><path d=""/></svg>
+  </div>
+  <div id="call" hidden><img id="callface" alt=""><p><strong id="callname"></strong><span id="calltext"></span></p></div>
+  <div id="bubble" hidden></div>
+  <div id="pops" aria-live="polite"></div>
+  <div id="tip" hidden></div>
+  <div id="combo" hidden><b></b><span>combo</span><i></i></div>
+  <div class="bottom">
+    <button id="brake">Brake</button>
+    <div class="speed"><b id="kmh">0</b>km/h</div>
+    <button id="horn"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45"/><circle id="charge" cx="50" cy="50" r="45" pathLength="100"/></svg><span>Horn</span></button>
+  </div>
+</div>
+
+<main id="menu" class="sheet">
+  <h1><span class="logo"><em>AUTO</em><em>RICK</em></span><small>Mumbai</small></h1>
+  <div class="foot">
+    <p id="best"></p>
+    <button id="go" class="big" disabled>Loading…</button>
+    <ul>
+      <li><b>Drag</b> to steer. Squeeze past traffic for combos.</li>
+      <li><b>Horn</b> makes small vehicles move over.</li>
+      <li><b>Brake</b> beside anyone waving on the left.</li>
+    </ul>
+  </div>
+</main>
+
+<section id="card" class="sheet" hidden>
+  <div class="panel">
+    <h2 id="title"></h2>
+    <p id="sub"></p>
+    <dl id="stats"></dl>
+    <button id="again" class="big"></button>
+    <button id="mute" class="plain"></button>
+    <button id="quit" class="plain">End this shift</button>
+    <p id="perf"></p>
+  </div>
+</section>
+<script>
+// If the 3D game cannot start, say so instead of leaving a dead button.
+window.addEventListener('error', (e) => window.fail && fail(e.message));
+window.addEventListener('unhandledrejection', (e) => window.fail && fail(e.reason && e.reason.message));
+function fail(why) {
+  if (window.ready) return;
+  const b = document.getElementById('go');
+  b.disabled = true;
+  b.textContent = 'Could not start';
+  document.getElementById('best').textContent = 'The 3D view did not load on this device' + (why ? ': ' + why : '.');
+}
+setTimeout(() => window.ready || window.loading || fail('the game files did not arrive'), 15000);
+</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

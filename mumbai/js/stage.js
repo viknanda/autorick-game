@@ -1,0 +1,437 @@
+// Everything you see: turns the state of the Sim into a moving 3D picture.
+import { THREE, M, bake, box, mat, patch, twin, project, bend, clamp, damp, lerp, ss } from './core.js';
+import { makeAuto, makeTaxi, makeBus, makeTruck, makeScooter, makeCow, makePerson, coinG } from './models.js';
+import { World } from './world.js';
+import { RIDERS } from './riders.js';
+import { ZONE } from './sim.js';
+
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const GOLD = ['#ff8a00', '#ffc400', '#ff5a9e', '#fff4d8'];
+
+function radial(stops) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const k = c.getContext('2d'),
+    g = k.createRadialGradient(32, 32, 4, 32, 32, 32);
+  stops.forEach(([p, col]) => g.addColorStop(p, col));
+  k.fillStyle = g;
+  k.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+
+export class Stage {
+  constructor(canvas) {
+    const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }));
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.PCFShadowMap;
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.toneMappingExposure = 1.12;
+    const S = (this.scene = new THREE.Scene());
+    this.cam = new THREE.PerspectiveCamera(56, 0.5, 0.2, 900);
+    S.add(new THREE.HemisphereLight('#ffe3cf', '#7a5a4a', 0.95));
+    const sun = (this.sun = new THREE.DirectionalLight('#ffd19a', 3.1));
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 30, bottom: -14, far: 70 });
+    sun.shadow.bias = -0.0008;
+    sun.shadow.normalBias = 0.04;
+    S.add(sun, sun.target);
+    const rim = (this.rim = new THREE.DirectionalLight('#ffb070', 1.4));
+    S.add(rim, rim.target);
+    this.level = 0;
+    this.kick = 0;
+    this.flash = 0;
+    this.shake = 0;
+    this.camX = 0;
+    this.camD = 7.6;
+    this.tilt = 0;
+    this.used = new Map();
+  }
+  async build(step) {
+    await step('Laying the road');
+    this.world = new World(this.scene, this.renderer);
+    await step('Parking the taxis');
+    const one = (g) => bake(g);
+    this.models = {
+      taxi: [one(makeTaxi())],
+      car: [one(makeTaxi('#e8ebee', '#ffffff', false)), one(makeTaxi('#1976d2', '#1976d2', false)), one(makeTaxi('#c62828', '#c62828', false))],
+      scooter: [one(makeScooter()), one(makeScooter('#ef5350', '#1e88e5', '#66bb6a')), one(makeScooter('#ffb300', '#d32f2f', '#7e57c2'))],
+      bus: [one(makeBus()), one(makeBus('#c2185b'))],
+      truck: [one(makeTruck())],
+      cow: [one(makeCow())],
+    };
+    await step('Decorating rickshaws');
+    this.models.auto = ['truck', 'royal', 'neon'].map((k) => one(makeAuto(k)));
+    const a = (this.auto = makeAuto());
+    a.traverse((o) => o.isMesh && (o.receiveShadow = true));
+    this.scene.add(a);
+    await step('Calling the passengers');
+    this.people = Object.fromEntries(
+      RIDERS.map((r) => {
+        const p = makePerson(r.look);
+        p.visible = false;
+        this.scene.add(p);
+        return [r.id, p];
+      }),
+    );
+    this.buildEffects();
+    this.portraits();
+  }
+  buildEffects() {
+    const S = this.scene,
+      add = (o) => (S.add(o), o),
+      glow = (o) => patch(new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false, ...o }));
+    // soft contact shadows, one per vehicle
+    const blob = radial([[0, 'rgba(20,8,30,.62)'], [1, 'rgba(20,8,30,0)']]);
+    this.blobs = add(
+      new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), glow({ map: blob, fog: true }), 48),
+    );
+    this.blobs.frustumCulled = false;
+    // coins
+    const coin = coinG();
+    this.coinMeshes = coin.children.map((m) => {
+      const im = add(new THREE.InstancedMesh(m.geometry, m.material, 48));
+      im.frustumCulled = false;
+      return im;
+    });
+    // horn rings
+    this.rings = [0, 1, 2].map(() =>
+      add(new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 6, 40), glow({ color: '#ffe14d', blending: THREE.AdditiveBlending }))),
+    );
+    this.hornT = 9;
+    // petals for blessings and drop-offs, sparks for crashes
+    this.bits = add(
+      new THREE.InstancedMesh(
+        new THREE.CircleGeometry(0.07, 6),
+        patch(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.8 })),
+        110,
+      ),
+    );
+    this.bits.frustumCulled = false;
+    this.bitData = Array.from({ length: 110 }, (_, i) => {
+      this.bits.setColorAt(i, new THREE.Color(GOLD[i % 4]));
+      return { p: V(0, -9, 0), v: V(0, 0, 0), t: 9 };
+    });
+    this.nextBit = 0;
+    // passenger stop: painted bay, soft beam and a bobbing arrow
+    const bay = document.createElement('canvas');
+    bay.width = 128;
+    bay.height = 512;
+    const k = bay.getContext('2d');
+    k.fillStyle = 'rgba(255,255,255,.28)';
+    k.fillRect(0, 0, 128, 512);
+    k.strokeStyle = '#fff';
+    k.lineWidth = 12;
+    k.strokeRect(8, 8, 112, 496);
+    k.lineWidth = 14;
+    for (let y = 70; y < 470; y += 62) {
+      k.beginPath();
+      k.moveTo(92, y);
+      k.lineTo(40, y + 26);
+      k.lineTo(92, y + 52);
+      k.stroke();
+    }
+    const beam = document.createElement('canvas');
+    beam.width = 4;
+    beam.height = 128;
+    const b = beam.getContext('2d'),
+      g = b.createLinearGradient(0, 0, 0, 128);
+    g.addColorStop(0, 'rgba(255,255,255,0)');
+    g.addColorStop(1, 'rgba(255,255,255,.75)');
+    b.fillStyle = g;
+    b.fillRect(0, 0, 4, 128);
+    const stop = (this.stopG = new THREE.Group());
+    this.stopMats = [glow({ map: new THREE.CanvasTexture(bay) }), glow({ map: new THREE.CanvasTexture(beam), side: THREE.DoubleSide }), glow({})];
+    const pad = M(new THREE.PlaneGeometry(3.3, ZONE.half * 2, 2, 6), this.stopMats[0], -3.65, 0.03, 0, -Math.PI / 2);
+    const col = M(new THREE.CylinderGeometry(0.9, 0.9, 9, 20, 1, true), this.stopMats[1], -6.2, 7, 0);
+    this.arrow = M(new THREE.ConeGeometry(0.42, 0.8, 4), this.stopMats[2], -6.2, 2.7, 0, Math.PI);
+    stop.add(pad, col, this.arrow);
+    stop.visible = false;
+    add(stop);
+    const sign = new THREE.Group();
+    sign.add(M(box(0.08, 3, 0.08, 0), mat('#2b2622'), 0, 1.5, 0), M(box(1.1, 0.8, 0.08), mat('#138a4b'), 0, 3, 0));
+    sign.add(M(box(0.5, 0.42, 0.1, 0), mat('#ffffff'), 0, 3, 0));
+    this.sign = bake(sign);
+    this.sign.position.set(-6.2, 0.18, -1.6);
+    stop.add(this.sign);
+    this.dummy = new THREE.Object3D();
+  }
+  /** Small head shots for the passenger card, taken with the real models. */
+  portraits() {
+    const S = new THREE.Scene(),
+      cam = new THREE.PerspectiveCamera(24, 1, 0.1, 10),
+      sun = new THREE.DirectionalLight('#fff0dc', 2.6),
+      size = 160,
+      r = this.renderer;
+    S.background = new THREE.Color('#ffb84d');
+    S.environment = this.scene.environment;
+    sun.position.set(1, 1.5, 3);
+    S.add(sun, new THREE.HemisphereLight('#ffffff', '#c08060', 1.2));
+    cam.position.set(0.25, 1.55, 1.75);
+    cam.lookAt(0, 1.47, 0);
+    const old = bend.value.clone();
+    bend.value.set(0, 0);
+    r.setPixelRatio(1);
+    r.setSize(size, size, false);
+    this.faces = {};
+    for (const [id, p] of Object.entries(this.people)) {
+      p.visible = true;
+      S.add(p);
+      r.render(S, cam);
+      const c = document.createElement('canvas');
+      c.width = c.height = size;
+      c.getContext('2d').drawImage(r.domElement, 0, 0);
+      this.faces[id] = c.toDataURL('image/jpeg', 0.85);
+      this.scene.add(p);
+      p.visible = false;
+    }
+    bend.value.copy(old);
+  }
+
+  // ---------- picture quality. Drops a level when the phone cannot keep up.
+  static LEVELS = [
+    { name: 'High', ratio: 2, shadow: true },
+    { name: 'Medium', ratio: 1.5, shadow: true },
+    { name: 'Low', ratio: 1.25, shadow: false },
+    { name: 'Lowest', ratio: 1, shadow: false },
+  ];
+  resize(w, h, level = this.level) {
+    this.level = level;
+    this.w = w;
+    this.h = h;
+    const q = Stage.LEVELS[level];
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.ratio));
+    this.renderer.setSize(w, h, false);
+    this.sun.castShadow = q.shadow;
+    this.cam.aspect = w / h;
+    this.cam.updateProjectionMatrix();
+  }
+
+  // ---------- moments
+  burst(pos, n, power = 1) {
+    for (let i = 0; i < n; i++) {
+      const b = this.bitData[(this.nextBit = (this.nextBit + 1) % this.bitData.length)],
+        a = Math.random() * 6.28,
+        sp = (1 + Math.random() * 3) * power;
+      b.p.copy(pos);
+      b.v.set(Math.cos(a) * sp, 2.5 + Math.random() * 4 * power, Math.sin(a) * sp);
+      b.t = 0;
+    }
+  }
+  honk() {
+    this.hornT = 0;
+  }
+  crash() {
+    this.shake = 1;
+    this.burst(V(this.auto.position.x, 0.8, this.auto.position.z - 1.5), 16, 0.9);
+  }
+  startRide(who, from) {
+    this.move = { who, t: 0, from, into: true };
+  }
+  endRide(who) {
+    this.move = { who, t: 0, into: false, z: this.auto.position.z };
+  }
+  reset() {
+    this.move = null;
+    this.leaving = null;
+    for (const p of Object.values(this.people)) p.visible = false;
+    this.camX = 0;
+    this.shake = 0;
+  }
+
+  // ---------- one frame
+  carMesh(c) {
+    let m = this.used.get(c.id);
+    if (m) return m;
+    const set = this.models[c.kind],
+      key = c.kind + ((c.look * set.length) | 0);
+    this.spare ||= {};
+    m = this.spare[key]?.pop() || twin(set[(c.look * set.length) | 0]);
+    m.userData.key = key;
+    m.visible = true;
+    if (!m.parent) this.scene.add(m);
+    this.used.set(c.id, m);
+    return m;
+  }
+  render(sim, dt, mode) {
+    const t = (this.time = (this.time || 0) + dt),
+      a = this.auto,
+      z = -sim.s,
+      d = this.dummy;
+    this.world.update(sim.s, t, dt);
+
+    // the rickshaw
+    const slow = clamp(sim.v / 8);
+    this.tilt += (sim.vx - this.tilt) * damp(10, dt);
+    a.position.set(sim.x, Math.abs(Math.sin(t * 19)) * 0.014 * (0.3 + slow), z);
+    this.nod = (this.nod || 0) + ((sim.braking && sim.v > 1 ? -0.035 : 0.006) - (this.nod || 0)) * damp(8, dt);
+    a.rotation.set(this.nod, -this.tilt * 0.05, -this.tilt * 0.014 + (this.shake > 0 ? Math.sin(t * 40) * 0.05 * this.shake : 0));
+    a.userData.tick(t, sim.s);
+    a.visible = !(sim.safe > 0 && !sim.over && Math.sin(t * 28) > 0.55);
+
+    // traffic
+    const alive = new Set();
+    let blob = 0;
+    const shade = (x, zz, w, l) => {
+      if (blob >= 48) return;
+      d.position.set(x, 0.022, zz);
+      d.rotation.set(0, 0, 0);
+      d.scale.set(w * 2.9, 1, l * 2.6);
+      d.updateMatrix();
+      this.blobs.setMatrixAt(blob++, d.matrix);
+    };
+    shade(sim.x, z, 0.72, 1.4);
+    for (const c of sim.cars) {
+      alive.add(c.id);
+      const m = this.carMesh(c);
+      m.position.set(c.x, c.kind === 'cow' ? 0 : Math.abs(Math.sin(t * 17 + c.id)) * 0.01, -c.s);
+      m.rotation.y = c.kind === 'cow' ? 0.5 + c.look * 0.5 : -c.vx * 0.06;
+      m.rotation.z = c.kind === 'scooter' ? -c.vx * 0.06 : 0;
+      shade(c.x, -c.s, c.hw, c.hl);
+    }
+    for (const [id, m] of this.used)
+      if (!alive.has(id)) {
+        m.visible = false;
+        (this.spare[m.userData.key] ||= []).push(m);
+        this.used.delete(id);
+      }
+    this.blobs.count = blob;
+    this.blobs.instanceMatrix.needsUpdate = true;
+
+    // coins
+    let n = 0;
+    for (const c of sim.coins) {
+      if (c.got || n >= 48) continue;
+      d.position.set(c.x, 0.95 + Math.sin(t * 3 + c.s) * 0.06, -c.s);
+      d.rotation.set(0, t * 3.4 + c.s, 0);
+      d.scale.setScalar(1);
+      d.updateMatrix();
+      for (const m of this.coinMeshes) m.setMatrixAt(n, d.matrix);
+      n++;
+    }
+    for (const m of this.coinMeshes) {
+      m.count = n;
+      m.instanceMatrix.needsUpdate = true;
+    }
+
+    this.passengers(sim, t, dt);
+
+    // horn rings
+    this.hornT += dt;
+    this.rings.forEach((r, i) => {
+      const u = (this.hornT - i * 0.12) / 0.75;
+      r.visible = u > 0 && u < 1;
+      if (!r.visible) return;
+      r.position.set(sim.x, 1.1, z - 2 - u * 26);
+      r.scale.setScalar(0.6 + u * 3.6);
+      r.material.opacity = 1 - u;
+    });
+    // petals
+    this.bitData.forEach((b, i) => {
+      b.t += dt;
+      if (b.t < 2.2) {
+        b.v.y -= 6.5 * dt;
+        b.p.addScaledVector(b.v, dt);
+        b.p.y = Math.max(0.05, b.p.y);
+        d.position.copy(b.p);
+        d.rotation.set(t * 5 + i, t * 4, i);
+        d.scale.setScalar(1.3);
+      } else d.scale.setScalar(0);
+      d.updateMatrix();
+      this.bits.setMatrixAt(i, d.matrix);
+    });
+    this.bits.instanceMatrix.needsUpdate = true;
+
+    this.camera(sim, t, dt, mode, z);
+    this.sun.position.set(sim.x - 9, 13, z + 4);
+    this.sun.target.position.set(sim.x, 0, z - 7);
+    this.rim.position.set(sim.x + 6, 9, z - 20);
+    this.rim.target.position.set(sim.x, 0, z);
+    this.renderer.render(this.scene, this.cam);
+  }
+  passengers(sim, t, dt) {
+    const st = sim.stop,
+      G = this.stopG;
+    G.visible = !!st;
+    if (st) {
+      const pickup = st.type === 'pickup',
+        col = pickup ? '#ffd21a' : '#3dff9a';
+      G.position.z = -st.s;
+      this.stopMats.forEach((m) => m.color.set(col));
+      this.stopMats[0].opacity = 0.65 + 0.3 * Math.sin(t * 6);
+      this.stopMats[1].opacity = 0.5;
+      this.arrow.position.y = (pickup ? 2.7 : 4.3) + Math.sin(t * 5) * 0.2;
+      this.arrow.rotation.y = t * 2;
+      this.sign.visible = !pickup;
+      if (pickup) {
+        const p = this.people[st.who.id],
+          near = clamp((40 - Math.abs(st.s - sim.s)) / 30);
+        p.visible = true;
+        p.scale.setScalar(1.12);
+        p.position.set(-6.2, 0.18 + Math.abs(Math.sin(t * 7)) * 0.08 * near, -st.s);
+        p.rotation.set(0, 0.55, 0);
+        p.userData.R.rotation.z = 2.6 + Math.sin(t * 11) * 0.4;
+        this.waiting = p;
+      }
+    }
+    if (this.waiting && (!st || st.type !== 'pickup') && !(this.move && this.people[this.move.who.id] === this.waiting)) {
+      this.waiting.visible = false;
+      this.waiting = null;
+    }
+    const seat = V(sim.x - 0.36, 0.42, -sim.s + 0.5),
+      mv = this.move;
+    if (mv) {
+      const p = this.people[mv.who.id],
+        u = ss(0, 0.75, (mv.t += dt)),
+        k = mv.into ? u : 1 - u,
+        out = V(-6.2, 0.18, mv.into ? -mv.from : mv.z);
+      this.waiting = null;
+      p.visible = true;
+      p.position.lerpVectors(out, seat, k);
+      p.position.y += Math.sin(k * Math.PI) * 0.55;
+      p.scale.setScalar(lerp(1.12, 0.72, k));
+      p.rotation.y = lerp(mv.into ? 0.9 : 0.3, Math.PI, k);
+      p.userData.R.rotation.z = mv.into ? 0.2 : 2.6 + Math.sin(t * 11) * 0.4;
+      if (mv.t > (mv.into ? 0.75 : 3.5)) {
+        this.move = null;
+        if (mv.into) this.seated = p;
+        else p.visible = false;
+      }
+      if (!mv.into) this.seated = null;
+    } else if (this.seated && sim.rider) {
+      this.seated.position.copy(seat);
+      this.seated.visible = true;
+    } else if (this.seated) {
+      this.seated.visible = false;
+      this.seated = null;
+    }
+  }
+  camera(sim, t, dt, mode, z) {
+    const c = this.cam,
+      wide = clamp((c.aspect - 0.62) / 0.8);
+    this.shake = Math.max(0, this.shake - dt * 2.2);
+    if (mode === 'menu') {
+      const an = 3.55 + Math.sin(t * 0.22) * 0.32;
+      c.fov = 46;
+      c.position.set(sim.x + Math.sin(an) * 7.6, 1.7, z + Math.cos(an) * 7.6);
+      c.lookAt(sim.x, 0.55 + 0.4 * wide, z);
+      bend.value.set(0, 0);
+    } else {
+      this.camX += (sim.x - this.camX) * damp(9, dt);
+      const fast = clamp((sim.v - 12) / 12),
+        parked = 1 - clamp(sim.v / 9);
+      this.camD += (lerp(8.8, 7.6, parked) - this.camD) * damp(3, dt);
+      c.fov = lerp(57, 63, fast) - 6 * wide;
+      const k = this.shake * this.shake * 0.25;
+      c.position.set(this.camX * 0.76 + Math.sin(t * 71) * k, 4 + Math.sin(t * 57) * k, z + this.camD);
+      c.lookAt(this.camX * 0.86, 0.95, z - 6);
+      c.rotateZ(-this.tilt * 0.0022);
+      bend.value.set(0.0011 * Math.sin(sim.s / 150) * clamp(sim.s / 120), -0.0004);
+    }
+    c.updateProjectionMatrix();
+    c.updateMatrixWorld();
+  }
+  screen(x, y, s) {
+    return project(V(x, y, -s), this.cam, this.w, this.h);
+  }
+}

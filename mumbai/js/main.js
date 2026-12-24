@@ -1,0 +1,475 @@
+// Ties it together: loading, touch controls, the on-screen display and the frame loop.
+import { Stage } from './stage.js';
+import { Sim, LIVES, ZONE } from './sim.js';
+import { Sound } from './sound.js';
+import { RIDERS } from './riders.js';
+
+window.loading = true;
+const $ = (id) => document.getElementById(id);
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const rupees = (n) => '₹' + Math.round(n).toLocaleString('en-IN');
+const store = {
+  get(k) {
+    try {
+      return JSON.parse(localStorage.getItem('autorick2-' + k));
+    } catch {
+      return null;
+    }
+  },
+  set(k, v) {
+    try {
+      localStorage.setItem('autorick2-' + k, JSON.stringify(v));
+    } catch {
+      /* private browsing: just don't remember */
+    }
+  },
+};
+
+const sound = new Sound();
+let stage,
+  sim,
+  mode = 'load', // load, menu, run, pause, over
+  level = 0;
+
+// ---------- loading
+async function fonts() {
+  const sets = [
+    ['Baloo', 'baloo-latin', 'U+0000-00FF,U+2000-206F,U+2605'],
+    ['Baloo', 'baloo-latin-ext', 'U+0100-02AF,U+20A0-20C0'],
+    ['Baloo', 'baloo-devanagari', 'U+0900-097F'],
+    ['Bungee', 'bungee-latin', 'U+0000-00FF,U+2000-206F'],
+    ['Bungee', 'bungee-latin-ext', 'U+0100-02AF,U+20A0-20C0'],
+  ];
+  await Promise.all(
+    sets.map(async ([name, file, unicodeRange]) => {
+      try {
+        const data = await (await fetch(`fonts/${file}.woff2`)).arrayBuffer();
+        document.fonts.add(await new FontFace(name, data, { unicodeRange, weight: name === 'Baloo' ? '800' : '400' }).load());
+      } catch (e) {
+        console.warn('Font did not load', file, e); // system font stands in
+      }
+    }),
+  );
+}
+const paint = () => new Promise((r) => (document.hidden ? setTimeout(r) : requestAnimationFrame(() => setTimeout(r))));
+async function boot() {
+  const step = async (s) => {
+    $('go').textContent = s + '…';
+    await paint();
+  };
+  $('lives').innerHTML = charm.repeat(LIVES);
+  await step('Loading');
+  await fonts();
+  stage = new Stage($('view'));
+  await stage.build(step);
+  fit();
+  window.addEventListener('resize', fit);
+  toMenu();
+  stage.render(sim, 0.016, 'menu');
+  window.ready = true;
+  $('go').disabled = false;
+  $('go').textContent = 'Start driving';
+  requestAnimationFrame(frame);
+}
+function fit() {
+  stage.resize(window.innerWidth, window.innerHeight, level);
+}
+// nimbu-mirchi: the lemon and chillies every driver hangs up for luck
+const charm = `<svg viewBox="0 0 25 54"><path d="M12.5 0V52" stroke="#fff3d6" stroke-width="1.5"/><path d="M12 10C5 10 2 15 3 21C6 20 10 16 12 10Z" fill="#46b84a"/><path d="M13 16C20 16 23 21 22 27C19 26 15 22 13 16Z" fill="#2f9a3c"/><path d="M12 24C5 24 2 29 3 35C6 34 10 30 12 24Z" fill="#46b84a"/><ellipse cx="12.5" cy="42" rx="8.5" ry="9" fill="#ffe14d"/><ellipse cx="9.5" cy="39" rx="2.2" ry="3" fill="#fff8c4"/></svg>`;
+
+// ---------- words on screen
+function pop(big, small = '', cls = '') {
+  const p = document.createElement('div');
+  p.className = 'pop ' + cls;
+  p.textContent = big;
+  if (small) {
+    const s = document.createElement('small');
+    s.textContent = small;
+    p.append(s);
+  }
+  $('pops').replaceChildren(p);
+  setTimeout(() => p.remove(), 1200);
+}
+let lineT = 0,
+  tipT = 0;
+function say(text, secs = 2.6) {
+  $('line').textContent = text;
+  lineT = secs;
+}
+function tip(text, secs = 4) {
+  $('tip').textContent = text;
+  $('tip').hidden = false;
+  tipT = secs;
+}
+function lives() {
+  [...$('lives').children].forEach((e, i) => e.classList.toggle('gone', i >= sim.lives));
+}
+const learnt = store.get('learnt') || {};
+function teach(key, text, secs) {
+  if (learnt[key]) return;
+  learnt[key] = 1;
+  store.set('learnt', learnt);
+  tip(text, secs);
+}
+
+const SHAVES = ['Close shave!', 'Mast!', 'Ek dum smooth!', 'Jhakaas!'];
+const on = {
+  coin: () => sound.coin(),
+  toot: () => sound.horn(false),
+  horn({ moved, grumpy, cow }) {
+    sound.horn(true);
+    stage.honk();
+    if (moved) {
+      learnt.horn = 1;
+      return;
+    }
+    if (cow) pop('Moo.', 'She has the right of way', 'holy');
+    else if (grumpy) pop('POM POM!', 'Buses do not care', '');
+    else pop('POM POM!');
+  },
+  parted: ({ n, cash }) => pop('POM POM!', `${n > 1 ? 'Traffic parted' : 'Side please'}  +₹${cash}`, 'good'),
+  shave({ cash, combo, super: s }) {
+    sound.shave(combo);
+    pop(s ? 'Baal baal bache!' : SHAVES[combo % SHAVES.length], `+₹${cash}`, s ? 'cool' : '');
+    if (sim.rider?.who.likes.shave) say(sim.rider.who.say.shave || '');
+  },
+  mood({ what, up }) {
+    const m = $('mood');
+    m.classList.remove('up', 'down');
+    void m.getBoundingClientRect();
+    m.classList.add(up ? 'up' : 'down');
+    const w = sim.rider?.who.say[what];
+    if (w) say(w);
+  },
+  crash({ kind }) {
+    sound.crash();
+    stage.crash();
+    lives();
+    pop(kind === 'cow' ? 'Sorry, Gau Mata!' : ['Dhadaam!', 'Arre yaar!', 'Oh teri!'][(Math.random() * 3) | 0], 'Lost a lucky charm', 'bad');
+  },
+  blessing({ healed, car }) {
+    sound.bell();
+    lives();
+    stage.burst({ x: car.x, y: 1.6, z: -car.s }, 45);
+    pop("Gau Mata's blessing", healed ? '+₹25 and a lucky charm back' : '+₹25', 'holy');
+  },
+  waiting(st) {
+    $('callface').src = stage.faces[st.who.id];
+    $('callname').textContent = st.who.name;
+  },
+  missed: () => {
+    sound.sad();
+    pop('Missed them!', 'Another passenger is ahead', 'bad');
+  },
+  board(r) {
+    sound.bell();
+    stage.startRide(r.who, r.at ?? sim.s);
+    $('face').src = stage.faces[r.who.id];
+    $('dest').textContent = r.who.to;
+    say(r.who.hint, 5);
+    pop(r.who.to, `${rupees(r.fare)} plus tip`, 'good');
+  },
+  hurry(r) {
+    say(r.who.say.hurry, 4);
+  },
+  late(r) {
+    sound.sad();
+    say(r.who.say.late, 5);
+    pop('Too late!', 'No tip now, but still a fare', 'bad');
+  },
+  missedDrop() {
+    sound.sad();
+    pop('You passed it!', 'Stop at the next green bay', 'bad');
+  },
+  paid({ who, fare, tip: t, stars }) {
+    sound.paid();
+    stage.endRide(who);
+    stage.burst({ x: -4, y: 1.2, z: -sim.s }, 40);
+    pop('★'.repeat(stars) + '☆'.repeat(5 - stars), `${rupees(fare)} fare  +  ${rupees(t)} tip`, 'good');
+    bubble(who.say.paid, 3);
+  },
+  over() {
+    sound.over();
+    tipT = 0;
+    mode = 'over';
+    setTimeout(results, 1300);
+  },
+};
+
+// speech bubble over whoever is on the pavement
+let speech = null;
+function bubble(text, secs, s = sim.s) {
+  speech = { t: secs, s };
+  $('bubble').textContent = text;
+}
+function hud(dt) {
+  const r = sim.rider,
+    st = sim.stop;
+  if ((tipT -= dt) <= 0) $('tip').hidden = true;
+  const m = rupees(sim.money);
+  if ($('money').textContent !== m) {
+    $('money').textContent = m;
+    $('money').classList.remove('up');
+    void $('money').offsetWidth;
+    $('money').classList.add('up');
+  }
+  $('kmh').textContent = Math.round(sim.v * 3.6);
+  $('horn').classList.toggle('full', sim.horn >= 1);
+  $('charge').style.strokeDashoffset = 100 - sim.horn * 100;
+  $('combo').hidden = sim.combo < 2;
+  if (sim.combo > 1) {
+    $('combo').firstChild.textContent = 'x' + sim.combo;
+    $('combo').lastChild.style.transform = `scaleX(${clamp(sim.comboT / 5)})`;
+  }
+  $('ride').hidden = !r;
+  const away = st ? st.s - sim.s : 999;
+  if (r) {
+    $('dist').textContent = away > 0 ? Math.ceil(away / 5) * 5 + ' m' : 'Here!';
+    $('time').style.transform = `scaleX(${clamp(r.time / r.total)})`;
+    $('time').className = r.time / r.total < 0.3 ? 'low' : '';
+    if ((lineT -= dt) <= 0) $('line').textContent = r.who.hint;
+    const c = (r.mood - 0.45) * 16;
+    $('mood').lastChild.setAttribute('d', `M12 ${27 - c / 3}Q20 ${27 + c} 28 ${27 - c / 3}`);
+  }
+  $('call').hidden = !(st && st.type === 'pickup');
+  if (st && st.type === 'pickup')
+    $('calltext').textContent = away > 40 ? `Waiting on the left, ${Math.ceil(away / 10) * 10} m` : 'Pull in left and hold the brake';
+  const close = st && away < 40 && away > -ZONE.half && sim.hold <= 0;
+  $('brake').classList.toggle('call', !!close && !sim.braking);
+  if (st && away < 60 && away > 0) {
+    if (st.type === 'pickup') teach('pickup', 'Move to the left lane and hold the brake to pick them up', 5);
+    else teach('drop', 'Green bay: stop there to drop them off', 5);
+  }
+  if (close && sim.v < 0.5 && sim.x >= ZONE.x) tip('Too far from the kerb. Let go of the brake and steer left', 0.6);
+
+  // bubble follows its person through the curve of the road
+  const b = $('bubble');
+  if (speech && (speech.t -= dt) <= 0) speech = null;
+  const hail = st && st.type === 'pickup' && away < 75 && away > -5,
+    at = speech ? speech.s : hail ? st.s : null;
+  if (hail && !speech) b.textContent = st.who.hail;
+  b.hidden = at == null;
+  if (at != null) {
+    const p = stage.screen(-6.2, 2.45, at),
+      box = $('hud').getBoundingClientRect(),
+      x = clamp(p.x - box.left - 30, 8, box.width - 228);
+    b.hidden = p.behind;
+    b.style.transform = `translate(${x}px, ${Math.max(p.y - b.offsetHeight - 14, 190)}px)`;
+  }
+}
+
+// ---------- screens
+function toMenu() {
+  mode = 'menu';
+  sim = new Sim();
+  sim.cars = [];
+  sim.coins = [];
+  stage.reset();
+  $('menu').hidden = false;
+  $('hud').hidden = $('card').hidden = true;
+  const b = store.get('best');
+  $('best').textContent = b ? `Best shift ${rupees(b)}` : '';
+}
+function start() {
+  sound.start();
+  sim = new Sim((e, d) => on[e]?.(d));
+  stage.reset();
+  speech = null;
+  tipT = 0;
+  touches.clear();
+  $('pops').replaceChildren();
+  $('menu').hidden = $('card').hidden = true;
+  $('hud').hidden = false;
+  lives();
+  mode = 'run';
+  perf.start();
+  teach('steer', 'Drag anywhere to steer', 4);
+}
+function card(title, sub, stats, button) {
+  $('title').textContent = title;
+  $('sub').textContent = sub;
+  $('stats').replaceChildren(
+    ...stats.flatMap(([k, v]) => [Object.assign(document.createElement('dt'), { textContent: k }), Object.assign(document.createElement('dd'), { textContent: v })]),
+  );
+  $('again').textContent = button;
+  $('mute').textContent = sound.muted ? 'Turn sound on' : 'Turn sound off';
+  $('quit').textContent = mode === 'pause' ? 'End this shift' : 'Back to the start';
+  $('perf').textContent = perf.text();
+  $('card').hidden = false;
+}
+function pause() {
+  if (mode !== 'run') return;
+  mode = 'pause';
+  release();
+  sound.pause();
+  card('Chai break', 'The meter is waiting for you.', [['Earned so far', rupees(sim.money)]], 'Keep driving');
+}
+function results() {
+  if (mode !== 'over') return;
+  const best = store.get('best') || 0,
+    record = sim.money > best;
+  if (record) store.set('best', sim.money);
+  const s = sim.stats;
+  card(
+    record ? 'New best shift!' : 'Shift over',
+    record ? 'Chai is on you tonight.' : `Out of lucky charms. Your best is ${rupees(best)}.`,
+    [
+      ['Earned', rupees(sim.money)],
+      ['Passengers delivered', s.fares],
+      ['Close shaves', s.shaves],
+      ['Best combo', 'x' + s.best],
+      ['Distance', (sim.s / 1000).toFixed(1) + ' km'],
+    ],
+    'Drive again',
+  );
+}
+$('go').onclick = start;
+$('pause').onclick = pause;
+$('again').onclick = () => {
+  if (mode !== 'pause') return start();
+  $('card').hidden = true;
+  sound.resume();
+  perf.gap();
+  mode = 'run';
+};
+$('mute').onclick = () => {
+  sound.mute(!sound.muted);
+  $('mute').textContent = sound.muted ? 'Turn sound on' : 'Turn sound off';
+};
+$('quit').onclick = () => {
+  if (mode === 'pause') {
+    sound.resume();
+    if (sim.money > (store.get('best') || 0)) store.set('best', sim.money);
+  }
+  toMenu();
+};
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    pause();
+    sound.pause();
+  } else if (mode !== 'pause') sound.resume();
+});
+
+// ---------- controls. Any finger can steer, even one that is holding a button.
+const touches = new Map(),
+  keys = new Set();
+function release() {
+  touches.clear();
+  keys.clear();
+  sim.braking = false;
+  $('brake').classList.remove('on');
+  $('horn').classList.remove('on');
+}
+function brakes() {
+  sim.braking = [...touches.values()].some((t) => t.brake) || keys.has('ArrowDown') || keys.has('s');
+  $('brake').classList.toggle('on', sim.braking);
+}
+addEventListener('pointerdown', (e) => {
+  if (mode !== 'run' || e.target.closest?.('#pause')) return;
+  const b = e.target.closest?.('button')?.id;
+  touches.set(e.pointerId, { x: e.clientX, brake: b === 'brake', horn: b === 'horn' });
+  if (b === 'horn') {
+    sim.honk();
+    $('horn').classList.add('on');
+  }
+  brakes();
+});
+addEventListener('pointermove', (e) => {
+  const t = touches.get(e.pointerId);
+  if (!t || mode !== 'run') return;
+  // A drag across about two thirds of the screen crosses the whole road.
+  sim.tx = clamp(sim.tx + ((e.clientX - t.x) / Math.min(innerWidth, 520)) * 14, -4.7, 4.7);
+  t.x = e.clientX;
+});
+function lift(e) {
+  if (touches.get(e.pointerId)?.horn) $('horn').classList.remove('on');
+  touches.delete(e.pointerId);
+  if (sim) brakes();
+}
+addEventListener('pointerup', lift);
+addEventListener('pointercancel', lift);
+for (const ev of ['touchmove', 'gesturestart', 'contextmenu', 'dblclick'])
+  document.addEventListener(ev, (e) => mode === 'run' && e.preventDefault(), { passive: false });
+addEventListener('keydown', (e) => {
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (mode === 'run' && [' ', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault();
+  if (e.repeat) return;
+  if (k === 'p' || k === 'Escape') return mode === 'pause' ? $('again').click() : pause();
+  if (mode !== 'run') return;
+  keys.add(k);
+  if (k === ' ') sim.honk();
+  brakes();
+});
+addEventListener('keyup', (e) => {
+  keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key);
+  if (sim) brakes();
+});
+
+// ---------- how well is this phone coping?
+const perf = {
+  start() {
+    this.total = this.frames = 0;
+    this.gap();
+  },
+  gap() {
+    this.win = [];
+    this.wait = 1.5; // ignore the first moments, when shaders are still compiling
+  },
+  tick(dt) {
+    if ((this.wait -= dt) > 0) return;
+    this.total += dt;
+    this.frames++;
+    this.win.push(dt);
+    if (this.win.length < 90) return;
+    const w = this.win.sort((a, b) => a - b),
+      mean = w.reduce((a, b) => a + b, 0) / w.length;
+    this.win = [];
+    // A rock-steady 30 is the phone's own power-saving limit, so lower quality would not help.
+    const capped = Math.abs(mean - 1 / 30) < 0.0015 && w[80] - w[9] < 0.004;
+    if (mean > 1 / 50 && !capped && level < Stage.LEVELS.length - 1) {
+      level++;
+      fit();
+      this.gap();
+    }
+  },
+  text() {
+    if (!this.frames) return '';
+    return `Running at ${Math.round(this.frames / this.total)} frames a second, ${Stage.LEVELS[level].name.toLowerCase()} quality`;
+  },
+};
+
+// ---------- the loop
+let last = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (window.frozen) return; // tests drive tick() themselves
+  const real = (now - last) / 1000;
+  last = now;
+  tick(real);
+}
+function tick(real) {
+  if (mode === 'pause') return;
+  const dt = clamp(real, 0, 0.05);
+  if (mode === 'run') {
+    if (real < 0.5) perf.tick(real);
+    const dir = (keys.has('ArrowRight') || keys.has('d') ? 1 : 0) - (keys.has('ArrowLeft') || keys.has('a') ? 1 : 0);
+    if (dir) sim.tx = clamp(sim.x + dir * 2.2, -4.6, 4.6);
+    sim.update(dt);
+    if (!learnt.horn && sim.cars.some((c) => !c.big && c.kind !== 'cow' && c.s > sim.s + 8 && c.s < sim.s + 26 && Math.abs(c.x - sim.x) < 1.3))
+      teach('horn', 'Tap the horn and they will move over', 4);
+  } else if (mode === 'menu') {
+    sim.t += dt;
+    sim.v = 8;
+    sim.s += 8 * dt;
+    sim.vx = Math.cos(sim.t * 0.7) * 0.35;
+    sim.x = Math.sin(sim.t * 0.7) * 0.5;
+  } else sim.v = 0;
+  stage.render(sim, dt, mode);
+  if (mode === 'run' || mode === 'over') hud(dt);
+  sound.drive(sim.v, mode === 'run');
+}
+window.game = { tick, get sim() { return sim; }, get stage() { return stage; }, RIDERS };
+boot().catch((e) => {
+  console.error(e);
+  window.fail(e.message);
+});

@@ -1,0 +1,391 @@
+// The rules of the game, with no graphics in here. Everything moves in metres per second,
+// so it plays the same on a 60 Hz and a 120 Hz screen.
+import { RIDERS } from './riders.js';
+
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
+
+export const LANES = [-3.5, 0, 3.5];
+const EDGE = 4.55; // how far the rickshaw may move from the centre line
+export const PLAYER = { hw: 0.68, hl: 1.35 };
+export const ZONE = { half: 7, x: -1.5 }; // passenger stops: length either side, and how far left
+export const LIVES = 3;
+const HORN_RECHARGE = 2.2;
+const HORN_REACH = 30;
+const COMBO_TIME = 5;
+const SPAWN = 165;
+
+// big: ignores the horn. want: cruising speed.
+export const KINDS = {
+  taxi: { hw: 0.86, hl: 1.98, want: 7.5 },
+  car: { hw: 0.86, hl: 1.98, want: 8 },
+  auto: { hw: 0.72, hl: 1.4, want: 7.5 },
+  scooter: { hw: 0.36, hl: 0.9, want: 9 },
+  bus: { hw: 1.17, hl: 4.2, want: 6.5, big: true },
+  truck: { hw: 1.12, hl: 3.25, want: 6, big: true },
+  cow: { hw: 0.62, hl: 1.2, want: 0 },
+};
+
+export class Sim {
+  constructor(emit = () => {}, random = Math.random) {
+    this.emit = emit;
+    this.rand = random;
+    this.t = 0;
+    this.s = 0;
+    this.x = 0;
+    this.vx = 0;
+    this.v = 8;
+    this.tx = 0;
+    this.braking = false;
+    this.lives = LIVES;
+    this.money = 0;
+    this.horn = 1;
+    this.combo = 0;
+    this.comboT = 0;
+    this.safe = 0; // seconds of invulnerability left
+    this.hold = 0; // seconds parked while someone gets in or out
+    this.over = false;
+    this.cars = [];
+    this.coins = [];
+    this.stop = null;
+    this.rider = null;
+    this.nextStop = 95;
+    this.nextCow = 330;
+    this.nextCoins = 25;
+    this.lastRow = { s: 30 };
+    this.id = 0;
+    this.queue = [];
+    this.stats = { fares: 0, shaves: 0, best: 0, parted: 0, blessings: 0 };
+    while (this.lastRow.s < SPAWN) this.spawnRow(this.lastRow.s + 34 + this.rand() * 10);
+  }
+  get hard() {
+    return clamp(this.s / 3200);
+  }
+  get cruise() {
+    return 14 + 8 * this.hard;
+  }
+  pick(a) {
+    return a[Math.floor(this.rand() * a.length)];
+  }
+  earn(n) {
+    this.money += n;
+  }
+
+  // ---------- filling the road ahead
+  add(kind, lane, s) {
+    const k = KINDS[kind],
+      big = k.big || kind === 'cow',
+      x = lane + (big ? 0 : (this.rand() - 0.5) * 0.7);
+    const c = {
+      id: this.id++,
+      kind,
+      ...k,
+      s,
+      x,
+      toX: x,
+      vx: 0,
+      want: k.want * (0.93 + this.rand() * 0.14),
+      boost: 0,
+      near: 9,
+      passed: false,
+      hit: false,
+      look: this.rand(),
+    };
+    c.v = c.want;
+    this.cars.push(c);
+    return c;
+  }
+  spawnRow(s) {
+    const n = this.rand() < 0.35 + 0.4 * this.hard ? 2 : 1,
+      lanes = [0, 1, 2].sort(() => this.rand() - 0.5).slice(0, n);
+    let row = null;
+    for (const l of lanes) {
+      const big = l !== 1 && this.s > 150 && this.rand() < 0.38,
+        kind = big ? this.pick(['bus', 'truck']) : this.pick(['taxi', 'taxi', 'car', 'auto', 'scooter', 'scooter']);
+      const c = this.add(kind, LANES[l], s + this.rand() * 5);
+      if (this.cars.some((o) => o !== c && this.blocks(c, o, 5))) this.cars.pop();
+      else row = c;
+    }
+    this.lastRow = row || { s };
+  }
+  blocks(a, b, gap) {
+    return Math.abs(a.s - b.s) < a.hl + b.hl + gap && Math.abs(a.x - b.x) < a.hw + b.hw + 0.3;
+  }
+  spawnCoins(s) {
+    const lane = this.pick(LANES),
+      to = this.rand() < 0.5 ? lane : this.pick(LANES);
+    for (let i = 0; i < 7; i++) {
+      const u = i / 6;
+      this.coins.push({ id: this.id++, s: s + i * 3.2, x: lane + (to - lane) * u * u * (3 - 2 * u), got: false });
+    }
+  }
+  spawn() {
+    const gap = 33 - 14 * this.hard;
+    if (this.s + SPAWN - this.lastRow.s > gap) this.spawnRow(this.s + SPAWN + this.rand() * 6);
+    if (this.s > this.nextCoins - 120) {
+      this.spawnCoins(this.nextCoins);
+      this.nextCoins += 60 + this.rand() * 50;
+    }
+    if (this.s > this.nextCow - SPAWN) {
+      const s = this.nextCow;
+      if (!this.stop || Math.abs(this.stop.s - s) > 45) this.add('cow', this.rand() < 0.5 ? 3.1 : 0.2, s);
+      this.nextCow += 420 + this.rand() * 200;
+    }
+    if (!this.stop && !this.rider && this.s > this.nextStop - 130) {
+      if (!this.queue.length) {
+        this.queue = RIDERS.map((_, i) => i).sort(() => this.rand() - 0.5);
+        if (!this.stats.fares) this.queue.push(0); // the first ride is always the same friendly one
+      }
+      this.stop = { type: 'pickup', s: Math.max(this.nextStop, this.s + 95), who: RIDERS[this.queue.pop()] };
+      this.emit('waiting', this.stop);
+    }
+  }
+
+  // ---------- what the driver does
+  honk() {
+    if (this.over) return;
+    if (this.horn < 1) return this.emit('toot');
+    this.horn = 0;
+    let moved = 0,
+      grumpy = false,
+      cow = false;
+    for (const c of this.cars) {
+      const ds = c.s - this.s;
+      if (ds < 0 || ds > HORN_REACH + c.hl || Math.abs(c.x - this.x) > c.hw + PLAYER.hw + 0.9) continue;
+      if (c.kind === 'cow') cow = true;
+      else if (c.big) {
+        grumpy = true;
+        c.toX = Math.sign(c.x) * 4.05; // a bus only shuffles over a little
+      } else if (this.yieldTo(c)) moved++;
+    }
+    this.emit('horn', { moved, grumpy, cow });
+    if (moved) {
+      this.stats.parted += moved;
+      this.earn(5 * moved);
+      this.emit('parted', { n: moved, cash: 5 * moved });
+    }
+    this.feel('horn');
+  }
+  /** Ask a small vehicle to get out of the way: sideways if there is room, otherwise forwards. */
+  yieldTo(c) {
+    const options = (c.kind === 'scooter' ? [-4.5, -3.5, 0, 3.5, 4.5] : LANES)
+      .filter((x) => Math.abs(x - c.x) > 1.2 && Math.abs(x - c.x) < 4.6)
+      .filter((x) => Math.abs(x - this.x) > c.hw + PLAYER.hw + 0.35)
+      .filter((x) => !this.cars.some((o) => o !== c && (this.blocks({ ...c, x }, o, 2) || this.blocks({ ...c, x }, { ...o, x: o.toX }, 2))))
+      .sort((a, b) => Math.abs(a - c.x) - Math.abs(b - c.x));
+    if (options.length) {
+      c.toX = options[0];
+      return true;
+    }
+    c.boost = 2.4;
+    return true;
+  }
+  feel(what) {
+    const r = this.rider;
+    if (!r) return;
+    const d = r.who.likes[what] || 0;
+    if (!d) return;
+    r.mood = clamp(r.mood + d);
+    this.emit('mood', { what, up: d > 0 });
+  }
+
+  // ---------- one frame
+  update(dt) {
+    if (this.over) return;
+    const n = Math.max(1, Math.ceil(dt * 90));
+    for (let i = 0; i < n && !this.over; i++) this.step(dt / n);
+    this.spawn();
+    this.cars = this.cars.filter((c) => c.s > this.s - 28 && c.s < this.s + 260);
+    this.coins = this.coins.filter((c) => !c.got && c.s > this.s - 8);
+  }
+  step(h) {
+    this.t += h;
+    this.horn = Math.min(1, this.horn + h / HORN_RECHARGE);
+    this.safe = Math.max(0, this.safe - h);
+    if (this.combo && (this.comboT -= h) <= 0) {
+      this.combo = 0;
+      this.emit('comboEnd');
+    }
+    this.drive(h);
+    for (const c of this.cars) this.traffic(c, h);
+    for (const c of this.cars) this.contact(c);
+    for (const c of this.coins)
+      if (!c.got && Math.abs(c.s - this.s) < 1.3 && Math.abs(c.x - this.x) < 1.05) {
+        c.got = true;
+        this.earn(2);
+        this.emit('coin', c);
+      }
+    this.service(h);
+  }
+  drive(h) {
+    if (this.hold > 0) {
+      this.hold -= h;
+      this.v = 0;
+    } else if (this.braking) {
+      let a = 15;
+      const st = this.stop,
+        d = st ? st.s - this.s : -1;
+      // Holding the brake near a passenger eases you to a stop right beside them.
+      if (d > 0.5 && d < 48 && this.x < -1.5) a = clamp((this.v * this.v) / (2 * d), 2.4, 28);
+      const blocked = this.cars.some(
+        (c) => c.s > this.s && c.s - this.s - c.hl < this.v * 0.9 + 3 && Math.abs(c.x - this.x) < c.hw + 0.7,
+      );
+      if (blocked) a = Math.max(a, 15);
+      this.v = Math.max(0, this.v - a * h);
+      // Stopped a little short? Roll up to them, so holding the brake always works.
+      if (d > ZONE.half - 2 && d < 40 && this.x < ZONE.x && this.v < 4 && !blocked) this.v = Math.min(4, this.v + (a + 5) * h);
+    } else this.v += (this.cruise - this.v) * damp(this.v < this.cruise ? 0.75 : 1.5, h);
+    this.s += this.v * h;
+    const grip = clamp(this.v / 6),
+      want = clamp((clamp(this.tx, -EDGE, EDGE) - this.x) * 9, -11, 11) * grip;
+    this.vx += (want - this.vx) * damp(16, h);
+    this.x = clamp(this.x + this.vx * h, -EDGE, EDGE);
+  }
+  traffic(c, h) {
+    if (c.kind === 'cow') return;
+    c.boost = Math.max(0, c.boost - h);
+    let want = c.want + (c.boost ? 9 : 0),
+      cowAhead = false;
+    const lead = (o, v) => {
+      const gap = o.s - c.s - o.hl - c.hl;
+      if (o.s <= c.s || gap > 26 || Math.abs(o.x - c.x) > o.hw + c.hw + 0.15) return;
+      if (o.kind === 'cow') cowAhead = true;
+      want = Math.min(want, Math.max(0, v + (gap - 2.5) * 0.9));
+    };
+    for (const o of this.cars) if (o !== c) lead(o, o.v);
+    lead({ s: this.s, x: this.x, ...PLAYER }, this.v);
+    if (cowAhead && Math.abs(c.toX - c.x) < 0.1 && !c.big) this.yieldTo(c);
+    c.v += clamp(want - c.v, -16 * h, 6 * h);
+    c.s += c.v * h;
+    const pull = clamp((c.toX - c.x) * 4, -5.5, 5.5);
+    c.vx += (pull - c.vx) * damp(9, h);
+    c.x += c.vx * h * clamp(c.v / 3);
+  }
+  contact(c) {
+    const ds = c.s - this.s,
+      dx = c.x - this.x,
+      long = c.hl + PLAYER.hl,
+      wide = c.hw + PLAYER.hw;
+    if (Math.abs(ds) < long) {
+      const gap = Math.abs(dx) - wide;
+      c.near = Math.min(c.near, gap);
+      if (gap < -0.06 && Math.abs(ds) < long - 0.12) this.crash(c, ds, dx, long, wide);
+    } else if (ds < 0 && !c.passed) {
+      c.passed = true;
+      if (c.hit) return;
+      if (c.kind === 'cow') {
+        if (c.near < 1.7) this.blessing(c);
+      } else if (c.near < 0.8 && this.v - c.v > 2.5) this.shave(c);
+    }
+  }
+  shave(c) {
+    const super_ = c.near < 0.3;
+    this.combo++;
+    this.comboT = COMBO_TIME;
+    this.stats.shaves++;
+    this.stats.best = Math.max(this.stats.best, this.combo);
+    const cash = (super_ ? 10 : 5) * Math.min(this.combo, 10);
+    this.earn(cash);
+    this.emit('shave', { cash, combo: this.combo, super: super_, side: Math.sign(c.x - this.x) });
+    this.feel('shave');
+  }
+  blessing(c) {
+    this.stats.blessings++;
+    const healed = this.lives < LIVES;
+    if (healed) this.lives++;
+    this.earn(25);
+    this.emit('blessing', { healed, car: c });
+  }
+  crash(c, ds, dx, long, wide) {
+    const side = wide - Math.abs(dx) < 0.45,
+      behind = ds < 0;
+    if (side) {
+      // sideswipe: slide apart
+      const push = (wide - Math.abs(dx) + 0.05) * (dx > 0 ? -1 : 1);
+      this.x = clamp(this.x + push, -EDGE, EDGE);
+      this.vx = push * 6;
+      this.tx = clamp(this.x + push * 2, -EDGE, EDGE);
+      if (c.kind !== 'cow' && !c.big) c.toX = clamp(c.x - push * 1.5, -4.2, 4.2);
+      if (this.safe <= 0) this.v *= 0.8;
+    } else if (behind) {
+      // someone rolled into us: their problem, no damage
+      c.s = this.s - long;
+      c.v = Math.min(c.v, this.v);
+      return;
+    } else {
+      this.s = c.s - long;
+      this.v = c.kind === 'cow' ? 0 : Math.min(this.v * 0.35, c.v * 0.5);
+      if (!c.big && c.kind !== 'cow') c.boost = 1.2;
+      if (c.kind === 'cow' && this.x) this.tx = this.x - Math.sign(dx || 1) * 2.4;
+    }
+    c.hit = true;
+    if (this.safe > 0) return;
+    this.safe = 2;
+    this.lives--;
+    this.combo = 0;
+    this.emit('crash', { kind: c.kind, side, dir: Math.sign(dx) || 1 });
+    this.feel('crash');
+    if (this.lives <= 0) {
+      this.over = true;
+      this.emit('over');
+    }
+  }
+
+  // ---------- passengers
+  service(h) {
+    const r = this.rider,
+      st = this.stop;
+    if (r) {
+      const was = r.time;
+      r.time -= h;
+      if (was > 0 && r.time <= 0) {
+        r.mood = Math.min(r.mood, 0.25);
+        this.emit('late', r);
+      }
+      if (was > 12 && r.time <= 12) this.emit('hurry', r);
+    }
+    if (!st) return;
+    const d = st.s - this.s;
+    if (Math.abs(d) < ZONE.half && this.x < ZONE.x && this.v < 0.8) {
+      this.hold = 0.95;
+      if (st.type === 'pickup') this.board(st);
+      else this.dropOff(st);
+    } else if (d < -ZONE.half) {
+      if (st.type === 'pickup') {
+        this.stop = null;
+        this.nextStop = this.s + 150;
+        this.emit('missed', st);
+      } else {
+        st.s = this.s + 130;
+        r.mood = clamp(r.mood - 0.15);
+        this.emit('missedDrop', r);
+      }
+    }
+  }
+  board(st) {
+    const dist = 330 + this.rand() * 220 + 120 * this.hard,
+      who = st.who;
+    this.rider = {
+      who,
+      mood: 0.65,
+      dist,
+      time: (dist / (this.cruise * 0.78) + 7) * who.patience,
+      fare: Math.round((40 + dist * 0.12) * who.pays),
+    };
+    this.rider.total = this.rider.time;
+    this.stop = { type: 'drop', s: this.s + dist, who };
+    this.emit('board', this.rider);
+  }
+  dropOff() {
+    const r = this.rider,
+      onTime = r.time > 0,
+      tip = onTime ? Math.round(r.fare * r.mood * (0.4 + (0.9 * r.time) / r.total)) : 0,
+      stars = Math.max(1, Math.round(1 + r.mood * 4 - (onTime ? 0 : 1)));
+    this.earn(r.fare + tip);
+    this.stats.fares++;
+    this.rider = null;
+    this.stop = null;
+    this.nextStop = this.s + 170 + this.rand() * 60;
+    this.emit('paid', { who: r.who, fare: r.fare, tip, stars, onTime });
+  }
+}
