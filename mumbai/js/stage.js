@@ -27,6 +27,62 @@ function radial(stops) {
   return new THREE.CanvasTexture(c);
 }
 
+// ---------- rain. One mesh each, moved entirely by the graphics chip.
+function quads(n) {
+  const seed = [],
+    corner = [],
+    index = [];
+  for (let i = 0; i < n; i++) {
+    const q = [Math.random(), Math.random(), Math.random()];
+    for (const c of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      seed.push(...q);
+      corner.push(...c);
+    }
+    index.push(...[0, 1, 2, 0, 2, 3].map((k) => i * 4 + k));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(seed, 3)); // really a random seed
+  g.setAttribute('corner', new THREE.Float32BufferAttribute(corner, 2));
+  g.setIndex(index);
+  return g;
+}
+function shaderMesh(n, uniforms, vertexShader, fragmentShader) {
+  const m = new THREE.Mesh(
+    quads(n),
+    new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, transparent: true, depthWrite: false, side: THREE.DoubleSide }),
+  );
+  m.frustumCulled = false;
+  m.renderOrder = 3;
+  return m;
+}
+const makeRain = (n) =>
+  shaderMesh(
+    n,
+    { uAt: { value: V(0, 0, 0) }, uFall: { value: 0 }, uPass: { value: 0 }, uLean: { value: new THREE.Vector2(0.3, 0) } },
+    `attribute vec2 corner; uniform vec3 uAt; uniform float uFall,uPass; uniform vec2 uLean;
+    void main(){
+      vec3 p=uAt+vec3(position.x*18.-9.,mod(position.y*11.-uFall,11.),-mod(position.z*26.-uPass,26.));
+      p.x+=corner.x*.007; p.yz+=corner.y*uLean;
+      gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+    }`,
+    'void main(){ gl_FragColor=vec4(.79,.84,1.,.42); }',
+  );
+const makeRipples = (n) =>
+  shaderMesh(
+    n,
+    { uAt: { value: V(0, 0, 0) }, uT: { value: 0 }, uPass: { value: 0 } },
+    `attribute vec2 corner; uniform vec3 uAt; uniform float uT,uPass; varying vec2 vC; varying float vA;
+    void main(){
+      float a=position.z+uT, k=floor(a); vC=corner; vA=1.-fract(a);
+      vec2 h=fract(position.xy+vec2(.618,.755)*mod(k,97.));
+      vec3 p=uAt+vec3(h.x*10.4-5.2,0.,-mod(h.y*26.-uPass,26.));
+      p.xz+=corner*(.04+fract(a)*.22);
+      gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+    }`,
+    `varying vec2 vC; varying float vA;
+    void main(){ float d=length(vC); if(d>1.||d<.72) discard; gl_FragColor=vec4(.79,.84,1.,.4*vA); }`,
+  );
+
 export class Stage {
   constructor(canvas) {
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }));
@@ -206,12 +262,8 @@ export class Stage {
     this.tails = light(new THREE.PlaneGeometry(1, 1), 80);
     this.pools = light(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), 80);
     // monsoon: rain near the camera, rings where it lands, puddles and an umbrella
-    this.rainM = add(new THREE.InstancedMesh(new THREE.BoxGeometry(0.012, 1, 0.012), glow({ color: '#c9d6ff' }), 420));
-    this.rainM.frustumCulled = false;
-    this.drops = Array.from({ length: 420 }, () => ({ x: Math.random() * 18 - 9, y: Math.random() * 11, z: Math.random() * 26 }));
-    this.rippleM = add(new THREE.InstancedMesh(new THREE.RingGeometry(0.72, 1, 12).rotateX(-Math.PI / 2), glow({ color: '#c9d6ff', opacity: 0.35 }), 70));
-    this.rippleM.frustumCulled = false;
-    this.ripples = Array.from({ length: 70 }, () => ({ x: 0, z: 0, t: Math.random() }));
+    this.rainM = add(makeRain(420));
+    this.rippleM = add(makeRipples(70));
     this.puddleM = add(
       new THREE.InstancedMesh(
         new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2),
@@ -267,6 +319,36 @@ export class Stage {
     bend.value.copy(old);
   }
 
+  /**
+   * Draw one frame with everything in it, day and night, while the loading screen is still up. Otherwise
+   * the phone prepares each new thing the first time it appears, and the game stops while it does.
+   */
+  warmUp(sim) {
+    const S = this.scene,
+      extra = new THREE.Group(),
+      was = [];
+    for (const set of Object.values(this.models)) for (const m of set) extra.add(twin(m));
+    extra.add(...this.world.everything());
+    S.add(extra);
+    this.render(sim, 0.001, 'run');
+    this.mood(1, 1, 0, 'load');
+    S.traverse((o) => {
+      was.push([o, o.visible, o.frustumCulled, o.count]);
+      o.visible = true;
+      o.frustumCulled = false;
+      if (o.isInstancedMesh) o.count = Math.max(1, o.count);
+      if (o.material) o.material.visible = true;
+    });
+    this.sun.shadow.autoUpdate = true;
+    this.renderer.render(S, this.cam);
+    for (const [o, visible, culled, count] of was) {
+      o.visible = visible;
+      o.frustumCulled = culled;
+      if (o.isInstancedMesh) o.count = count;
+    }
+    S.remove(extra);
+  }
+
   // ---------- picture quality. Drops a level when the phone cannot keep up.
   static LEVELS = [
     { name: 'High', ratio: 2, shadow: true },
@@ -281,7 +363,7 @@ export class Stage {
     const q = Stage.LEVELS[level];
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.ratio));
     this.renderer.setSize(w, h, false);
-    this.sun.castShadow = q.shadow;
+    this.shadows = q.shadow; // see mood(): switching castShadow would rebuild every shader and freeze the game
     this.cam.aspect = w / h;
     this.cam.updateProjectionMatrix();
   }
@@ -325,6 +407,10 @@ export class Stage {
     this.rim.color.lerpColors(DAY.rim, NIGHT.rim, n);
     this.rim.intensity = lerp(1.4, 0.9, n);
     this.world.mood(n);
+    // By night the lamps wash the sun's shadows out, so stop drawing them: that is half the work of a frame.
+    const dark = this.shadows ? 1 - ss(0.5, 0.95, n) : 0;
+    this.sun.shadow.intensity = dark;
+    this.sun.shadow.autoUpdate = dark > 0;
     // the headlight as the camera sees it (last frame's camera is close enough)
     lamp.value.copy(this.auto.position).add(HEAD).applyMatrix4(this.cam.matrixWorldInverse);
   }
@@ -357,7 +443,7 @@ export class Stage {
         put(this.pools, b++, x, 0.045, back + 2.2, hw * 3, 1, 5, RED, 0.15 + 0.3 * r);
         put(this.pools, b++, x, 0.045, -s - hl - 4.5, hw * 4, 1, 10, WARM, 0.4);
       };
-      for (const c of sim.cars) if (c.kind !== 'cow') vehicle(c.x, c.s, c.hw, c.hl, c.big ? 0.95 : 0.72, c.fly?.y || 0);
+      for (const c of sim.cars) if (c.kind !== 'cow' && c.s < sim.s + 90) vehicle(c.x, c.s, c.hw, c.hl, c.big ? 0.95 : 0.72, c.fly?.y || 0);
       vehicle(sim.x, sim.s, 0.7, 1.35, 0.55, 0);
       if (this.underglow) put(this.pools, b++, sim.x, 0.05, z, 3.4, 1, 4.6, CYAN, 1);
       put(this.pools, b++, sim.x, 0.05, z - 11, 5.5, 1, 20, WARM, 0.4);
@@ -374,35 +460,22 @@ export class Stage {
       this.puddleM.setMatrixAt(k++, d.matrix);
     }
     list(this.puddleM, k);
-    // rain leans towards you as you speed up
-    const most = this.level > 1 ? 200 : 420,
-      count = Math.round(most * r),
+    // The rain itself moves in its shader. It leans towards you as you speed up.
+    const few = this.level > 1 ? 0.5 : 1,
+      u = this.rainM.material.uniforms,
+      w = this.rippleM.material.uniforms,
       lean = clamp(sim.v / 30) * 0.9;
-    d.rotation.set(lean, 0, 0);
-    d.scale.set(1, 0.55 + lean * 0.5, 1);
-    for (let i = 0; i < count; i++) {
-      const q = this.drops[i];
-      q.y -= 17 * dt;
-      q.z -= sim.v * dt * 0.9;
-      if (q.y < 0) q.y += 11;
-      q.z = ((q.z % 26) + 26) % 26;
-      d.position.set(this.camX * 0.8 + q.x, q.y, z + 6 - q.z);
-      d.updateMatrix();
-      this.rainM.setMatrixAt(i, d.matrix);
-    }
-    this.rainM.material.opacity = 0.42;
-    list(this.rainM, count);
-    const rings = Math.round((this.level > 1 ? 30 : 70) * r);
-    d.rotation.set(0, 0, 0);
-    for (let i = 0; i < rings; i++) {
-      const q = this.ripples[i];
-      if ((q.t += dt * 2.6) > 1) Object.assign(q, { t: 0, x: Math.random() * 10.4 - 5.2, z: z + 3 - Math.random() * 26 });
-      d.position.set(q.x, 0.04, q.z);
-      d.scale.setScalar(0.04 + q.t * 0.2);
-      d.updateMatrix();
-      this.rippleM.setMatrixAt(i, d.matrix);
-    }
-    list(this.rippleM, rings);
+    this.rainT = ((this.rainT || 0) + dt) % 1100;
+    this.rainM.visible = this.rippleM.visible = r > 0.01;
+    u.uAt.value.set(this.camX * 0.8, 0, z + 6);
+    u.uFall.value = (this.rainT * 17) % 11;
+    u.uPass.value = (sim.s * 0.9) % 26;
+    u.uLean.value.set(Math.cos(lean), Math.sin(lean)).multiplyScalar(0.28 + lean * 0.25);
+    this.rainM.geometry.setDrawRange(0, Math.round(420 * few * r) * 6);
+    w.uAt.value.set(0, 0.04, z + 3);
+    w.uT.value = this.rainT * 2.6;
+    w.uPass.value = sim.s % 26;
+    this.rippleM.geometry.setDrawRange(0, Math.round(70 * few * r) * 6);
     // splashes
     let live = 0;
     this.spray.forEach((q) => {

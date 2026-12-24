@@ -204,8 +204,7 @@ function building(S, R, s, zc, w) {
   // neon tube under the sign, and the colour it throws on a wet road
   const neon = NEON[Math.floor(Math.abs(zc * 7 + s * 3)) % NEON.length];
   S.add(M(box(0.06, 0.07, w - 1.1, 0), mat(neon, { emissive: neon, emissiveIntensity: 0.35 }), fx - s * 0.14, 2.6, zc));
-  shine(S, s * 6.6, zc, 4.5, w, neon, 0.32);
-  shine(S, s * 3.6, zc + 2, 1.7, w * 1.5, neon, 0.45);
+  shine(S, s * 4.4, zc + 2, 3.4, w * 1.4, neon, 0.4);
   const a = M(new THREE.PlaneGeometry(w - 1, 1.5), pick(R, kit.awnings), fx - s * 0.72, 2.42, zc);
   a.rotation.order = 'YXZ';
   a.rotation.set(-1.15, (-s * Math.PI) / 2, 0);
@@ -699,6 +698,10 @@ export class World {
     shineMat.opacity = n * (0.4 + 0.6 * wet.value);
     shineMat.visible = n > 0.01;
   }
+  /** One of each kind of block, for drawing them all once at load. */
+  everything() {
+    return [...this.kinds.bazaar, this.kinds.bridge, ...this.kinds.marine, this.train].map((g) => twin(g));
+  }
   /** Which block sits at index i: bazaar, with a rail bridge and a run of Marine Drive in every loop. */
   template(i) {
     const n = ((i % 22) + 22) % 22;
@@ -727,10 +730,14 @@ export class World {
         this.scene.add(b.g);
         this.blocks.set(i, b);
       }
+      // coloured light on the ground only matters close by, and is costly to draw
+      b.shine ||= b.g.getObjectByName('shine');
+      if (b.shine) b.shine.visible = i < first + 4;
       if (b.train) b.train.position.x = 120 - ((t * 15) % 260);
     }
     this.nightSky.position.z = -s;
     this.nightSky.visible = night.value > 0.002;
+    this.sky.visible = night.value < 0.998; // no point painting two skies
     this.seaT.offset.y = Math.sin(t * 0.25) * 0.06;
     this.sky.position.z = -s;
   }

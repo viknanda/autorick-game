@@ -76,6 +76,8 @@ async function boot() {
   fit();
   window.addEventListener('resize', fit);
   toMenu();
+  await step('Switching on the lamps');
+  stage.warmUp(sim);
   stage.render(sim, 0.016, 'menu');
   window.ready = true;
   $('go').disabled = false;
@@ -583,7 +585,7 @@ addEventListener('keyup', (e) => {
 // ---------- how well is this phone coping?
 const perf = {
   start() {
-    this.total = this.frames = 0;
+    this.total = this.frames = this.worst = 0;
     this.gap();
   },
   gap() {
@@ -592,15 +594,17 @@ const perf = {
   },
   tick(dt) {
     if ((this.wait -= dt) > 0) return;
+    this.worst = Math.max(this.worst, dt);
+    if (dt > 0.5) return; // a freeze, not a slow phone
     this.total += dt;
     this.frames++;
     this.win.push(dt);
-    if (this.win.length < 90) return;
+    if (this.win.length < 60) return;
     const w = this.win.sort((a, b) => a - b),
       mean = w.reduce((a, b) => a + b, 0) / w.length;
     this.win = [];
     // A rock-steady 30 is the phone's own power-saving limit, so lower quality would not help.
-    const capped = Math.abs(mean - 1 / 30) < 0.0015 && w[80] - w[9] < 0.004;
+    const capped = Math.abs(mean - 1 / 30) < 0.0015 && w[53] - w[6] < 0.004;
     if (mean > 1 / 50 && !capped && level < Stage.LEVELS.length - 1) {
       level++;
       fit();
@@ -609,7 +613,7 @@ const perf = {
   },
   text() {
     if (!this.frames) return '';
-    return `Running at ${Math.round(this.frames / this.total)} frames a second, ${Stage.LEVELS[level].name.toLowerCase()} quality`;
+    return `Running at ${Math.round(this.frames / this.total)} frames a second, ${Stage.LEVELS[level].name.toLowerCase()} quality, longest pause ${this.worst.toFixed(2)} s`;
   },
 };
 
@@ -626,7 +630,7 @@ function tick(real) {
   if (mode === 'pause') return;
   const dt = clamp(real, 0, 0.05);
   if (mode === 'run') {
-    if (real < 0.5) perf.tick(real);
+    if (real < 5) perf.tick(real);
     const dir = (keys.has('ArrowRight') || keys.has('d') ? 1 : 0) - (keys.has('ArrowLeft') || keys.has('a') ? 1 : 0);
     if (dir) sim.tx = clamp(sim.x + dir * 2.2, -4.6, 4.6);
     sim.update(dt);

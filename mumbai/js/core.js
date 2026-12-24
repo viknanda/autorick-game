@@ -79,7 +79,7 @@ export function patch(m, kind = '') {
           '#include <emissivemap_fragment>',
           `#include <emissivemap_fragment>
           ${glow[kind] || ''}
-          { vec3 ld=-vViewPosition-uLamp; float ll=length(ld);
+          if(uNight>.01){ vec3 ld=-vViewPosition-uLamp; float ll=length(ld);
             float beam=smoothstep(.8,.97,dot(ld/ll,normalize(vec3(0.,-.03,-1.))))/(1.+ll*ll*.004);
             totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.86,.6)*beam*uNight*.95; }`,
         );
