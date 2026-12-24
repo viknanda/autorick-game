@@ -645,7 +645,7 @@ function tick(real) {
   sound.drive(sim.v, mode === 'run', (sim.gas || sim.turbo > 0) && !sim.braking);
   sound.rain(mode === 'run' || mode === 'over' ? sim.rain : 0);
 }
-window.game = { tick, sound, get sim() { return sim; }, get stage() { return stage; }, RIDERS };
+window.game = { tick, sound, garage, get sim() { return sim; }, get stage() { return stage; }, RIDERS };
 boot().catch((e) => {
   console.error(e);
   window.fail(e.message);
