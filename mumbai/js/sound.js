@@ -1,10 +1,19 @@
-// Music is one 16 second loop. Horn, engine and effects are made live so they follow the driving.
+// Music is two loops: a calm tune for the start screen and a 16 second groove for driving. Horn, engine and effects are made live so they follow the driving.
+// The title file runs half a second past its loop, because MP3 adds a little silence at both ends.
+const TRACKS = {
+  title: { file: 'title.mp3', level: 0.6, fade: 0.6, loop: [0.2, 0.2 + 480 / 7] },
+  groove: { file: 'groove.wav', level: 1, fade: 0.05 },
+};
 export class Sound {
   constructor() {
     this.muted = false;
     this.wanted = false; // should anything be playing right now?
-    this.loop = fetch('audio/groove.wav').then((r) => r.arrayBuffer());
-    this.loop.catch(() => {}); // reported in start()
+    this.track = null; // the music that should be playing
+    this.files = {};
+    for (const name of ['title', 'groove']) {
+      this.files[name] = fetch('audio/' + TRACKS[name].file).then((r) => r.arrayBuffer());
+      this.files[name].catch(() => {}); // reported in play()
+    }
   }
   /**
    * iPhones treat live sound like a ringtone, so the silent switch mutes it. Asking for "playback",
@@ -37,10 +46,14 @@ export class Sound {
     return this.playing ? 'sound on' : 'sound on, music missing';
   }
   /** Must be called from a tap: phones only allow sound after one. */
-  async start() {
+  start(track) {
     this.wanted = true;
+    this.track = track;
     if (!this.muted) this.asMedia();
-    if (this.ctx) return this.ctx.resume();
+    if (this.ctx) {
+      this.ctx.resume().catch(() => {});
+      return this.play(track);
+    }
     const C = window.AudioContext || window.webkitAudioContext;
     if (!C) return;
     const c = (this.ctx = new C());
@@ -96,17 +109,40 @@ export class Sound {
     r.start();
     this.engine = { o, chop, vol, lp };
     c.resume();
+    this.tunes = {};
+    for (const name of Object.keys(TRACKS)) {
+      this.tunes[name] = this.files[name].then((b) => new Promise((ok, no) => c.decodeAudioData(b, ok, no)));
+      this.tunes[name].catch(() => {});
+    }
+    this.play(track);
+  }
+  /** Change the music. The old tune fades out while the new one starts from its beginning. */
+  async play(name) {
+    this.track = name;
+    const c = this.ctx;
+    if (!c) return;
     try {
-      const b = await this.loop;
-      const buf = await new Promise((ok, no) => c.decodeAudioData(b, ok, no));
-      const s = c.createBufferSource();
-      s.buffer = buf;
+      const buffer = await this.tunes[name];
+      if (this.track !== name || this.now?.name === name) return; // changed again while this was loading
+      const { level, loop, fade } = TRACKS[name],
+        t = c.currentTime,
+        s = c.createBufferSource(),
+        g = c.createGain();
+      if (this.now) {
+        this.now.g.gain.setTargetAtTime(0, t, 0.18);
+        this.now.s.stop(t + 1.2);
+      }
+      s.buffer = buffer;
       s.loop = true;
-      s.connect(this.music);
+      if (loop) [s.loopStart, s.loopEnd] = loop;
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(level, t + fade);
+      s.connect(g).connect(name === 'groove' ? this.music : this.out);
       s.start();
+      this.now = { name, s, g };
       this.playing = true;
     } catch (e) {
-      console.warn('Music did not load', e);
+      console.warn('Music did not load', name, e);
     }
   }
   mute(on) {

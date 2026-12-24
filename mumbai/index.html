@@ -44,21 +44,26 @@
 </div>
 
 <main id="menu" class="sheet">
-  <h1><span class="logo"><em>AUTO</em><em>RICK</em></span><small id="city">Mumbai</small></h1>
-  <div class="foot">
-    <p id="best"></p>
-    <div id="cities" class="when" role="group" aria-label="City"></div>
-    <p id="twist"></p>
-    <div class="when" role="group" aria-label="When to drive"><button id="sunset">Sunset</button><button id="monsoon">Monsoon night</button></div>
-    <button id="go" class="big" disabled>Loading…</button>
-    <button id="shop" class="second">Garage <b id="wallet"></b></button>
-    <ul id="how">
+  <svg id="arch" aria-hidden="true"></svg>
+  <h1>AutoRick</h1>
+  <button id="tune" aria-label="Play music"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6L19 4V16"/><ellipse cx="6.5" cy="18" rx="2.8" ry="2.3"/><ellipse cx="16.5" cy="16" rx="2.8" ry="2.3"/><path class="off" d="M3 3L21 21"/></svg></button>
+  <div id="window">
+    <ul id="how" hidden>
       <li><b>Drag</b> to steer. Squeeze past traffic.</li>
       <li><b>Go!</b> for speed. Close shaves pay double.</li>
       <li><b>Horn</b> makes small vehicles move over.</li>
       <li><b>Brake</b> beside anyone waving on the left.</li>
       <li><b>Chai</b> fills as you drive well. Tap it for turbo.</li>
     </ul>
+  </div>
+  <div class="foot">
+    <h2 class="plate"><span id="city">Mumbai</span> <span id="own"></span></h2>
+    <p id="twist"></p>
+    <div id="cities" class="when" role="group" aria-label="City"></div>
+    <div class="when" role="group" aria-label="When to drive"><button id="sunset">Sunset</button><button id="monsoon">Monsoon night</button></div>
+    <button id="go" class="big" disabled>Loading…</button>
+    <div class="pair"><button id="shop">Garage <b id="wallet"></b></button><button id="help" aria-expanded="false" aria-controls="how">How to play</button></div>
+    <p id="best"></p>
   </div>
 </main>
 

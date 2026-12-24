@@ -19,6 +19,7 @@ export const CITIES = [
   {
     id: 'mumbai',
     name: 'Mumbai',
+    own: ['mr', 'मुंबई'], // the name in its own script
     twist: 'Sea Link and monsoon rain',
     nights: 'Monsoon night',
     rules: {},
@@ -28,6 +29,7 @@ export const CITIES = [
   {
     id: 'delhi',
     name: 'Delhi',
+    own: ['hi', 'दिल्ली'], // the name in its own script
     twist: 'India Gate, cows and thick fog',
     nights: 'Foggy night',
     rules: { fog: true, cows: 1.6, mix: ['taxi', 'car', 'car', 'auto', 'scooter', 'cycle'] },
@@ -44,6 +46,7 @@ export const CITIES = [
   {
     id: 'bengaluru',
     name: 'Bengaluru',
+    own: ['kn', 'ಬೆಂಗಳೂರು'], // the name in its own script
     twist: 'Traffic jams: close shaves pay more',
     nights: 'Rainy night',
     rules: { cruise: -1.5, gap: 0.84, shaves: 1.6, cows: 0.7, bigShare: 0.3, mix: ['car', 'car', 'taxi', 'auto', 'scooter', 'scooter', 'scooter'] },
@@ -60,6 +63,7 @@ export const CITIES = [
   {
     id: 'chennai',
     name: 'Chennai',
+    own: ['ta', 'சென்னை'], // the name in its own script
     twist: 'Marina Beach and fast, open roads',
     nights: 'Rainy night',
     rules: { cruise: 2, gap: 1.08, shaves: 1.2, bigShare: 0.55, big: ['bus', 'bus', 'truck'] },
@@ -76,6 +80,7 @@ export const CITIES = [
   {
     id: 'kolkata',
     name: 'Kolkata',
+    own: ['bn', 'কলকাতা'], // the name in its own script
     twist: 'Howrah Bridge and stubborn trams',
     nights: 'Rainy night',
     rules: { cruise: -0.5, trams: 0.16, shaves: 1.2, bigShare: 0.3, mix: ['taxi', 'taxi', 'taxi', 'car', 'auto', 'scooter', 'cycle'] },

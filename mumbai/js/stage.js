@@ -737,12 +737,17 @@ export class Stage {
   camera(sim, t, dt, mode, z) {
     const c = this.cam,
       wide = clamp((c.aspect - 0.62) / 0.8);
+    if (mode !== 'menu' && c.view?.enabled) c.clearViewOffset();
     this.shake = Math.max(sim.turbo > 0 && mode === 'run' ? 0.22 : 0, this.shake - dt * 2.2);
     if (mode === 'menu') {
-      const an = 3.55 + Math.sin(t * 0.22) * 0.32;
-      c.fov = 46;
+      // The rickshaw stands in the middle of the start screen's arch, as big as the arch allows.
+      const an = 3.55 + Math.sin(t * 0.22) * 0.32,
+        o = this.opening || { x: this.w / 2, y: this.h / 2, w: this.w, h: this.h },
+        tall = Math.max(3.5, (3.5 * o.h) / o.w); // metres to fit into the height of the arch
+      c.fov = (Math.atan((tall * this.h) / o.h / 2 / 7.6) * 360) / Math.PI;
       c.position.set(sim.x + Math.sin(an) * 7.6, 1.7, z + Math.cos(an) * 7.6);
-      c.lookAt(sim.x, 0.4 + 0.55 * wide, z);
+      c.lookAt(sim.x, 1.2, z);
+      c.setViewOffset(this.w, this.h, this.w / 2 - o.x, this.h / 2 - o.y, this.w, this.h);
       bend.value.set(0, 0);
     } else if (mode === 'garage') {
       // the panel covers the lower half, so look low to lift the rickshaw above it

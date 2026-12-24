@@ -4,6 +4,7 @@ import { Sim, ZONE, MONSOON_START } from './sim.js';
 import { Sound } from './sound.js';
 import { LOOKS } from './looks.js';
 import { CITIES, cityById } from './cities.js';
+import { drawArch } from './arch.js';
 import { Garage, RIDES, PAINTS, UPGRADES, account } from './garage.js';
 
 window.loading = true;
@@ -46,6 +47,15 @@ async function fonts() {
     ['Baloo', 'baloo-kannada', 'U+0C80-0CF3'],
     ['Baloo', 'baloo-tamil', 'U+0B82-0BFA'],
     ['Baloo', 'baloo-bengali', 'U+0980-09FE'],
+    // the start screen
+    ['Rozha', 'rozha-latin', 'U+0000-00FF,U+2000-206F'],
+    ['Rozha', 'rozha-rupee', 'U+20B9'],
+    ['Eczar', 'eczar-latin', 'U+0000-00FF,U+2000-206F'],
+    ['Eczar', 'eczar-rupee', 'U+20B9'],
+    ['Names', 'names-devanagari', 'U+0900-097F'],
+    ['Names', 'names-kannada', 'U+0C80-0CF3'],
+    ['Names', 'names-tamil', 'U+0B82-0BFA'],
+    ['Names', 'names-bengali', 'U+0980-09FE'],
     ['Bungee', 'bungee-latin', 'U+0000-00FF,U+2000-206F'],
     ['Bungee', 'bungee-latin-ext', 'U+0100-02AF,U+20A0-20C0'],
   ];
@@ -53,7 +63,7 @@ async function fonts() {
     sets.map(async ([name, file, unicodeRange]) => {
       try {
         const data = await (await fetch(`fonts/${file}.woff2`)).arrayBuffer();
-        document.fonts.add(await new FontFace(name, data, { unicodeRange, weight: name === 'Baloo' ? '800' : '400' }).load());
+        document.fonts.add(await new FontFace(name, data, { unicodeRange, weight: { Baloo: '800', Eczar: '600' }[name] || '400' }).load());
       } catch (e) {
         console.warn('Font did not load', file, e); // system font stands in
       }
@@ -116,8 +126,18 @@ async function travel(to) {
   if (wanted !== city) travel(wanted);
 }
 function fit() {
-  stage.resize(window.innerWidth, window.innerHeight, level);
+  stage?.resize(window.innerWidth, window.innerHeight, level);
+  frameMenu();
 }
+/** Fit the palace arch to the space the start screen leaves, and point the camera through it. */
+function frameMenu() {
+  const m = $('menu').getBoundingClientRect(),
+    b = $('window').getBoundingClientRect();
+  if (!b.width || !b.height) return; // the menu is not showing
+  drawArch($('arch'), m.width, m.height, { x0: b.left, x1: b.right, top: b.top, foot: b.bottom });
+  if (stage) stage.opening = { x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2, w: b.width, h: b.height };
+}
+new ResizeObserver(frameMenu).observe($('window'));
 // nimbu-mirchi: the lemon and chillies every driver hangs up for luck
 const charm = `<svg viewBox="0 0 25 54"><path d="M12.5 0V52" stroke="#fff3d6" stroke-width="1.5"/><path d="M12 10C5 10 2 15 3 21C6 20 10 16 12 10Z" fill="#46b84a"/><path d="M13 16C20 16 23 21 22 27C19 26 15 22 13 16Z" fill="#2f9a3c"/><path d="M12 24C5 24 2 29 3 35C6 34 10 30 12 24Z" fill="#46b84a"/><ellipse cx="12.5" cy="42" rx="8.5" ry="9" fill="#ffe14d"/><ellipse cx="9.5" cy="39" rx="2.2" ry="3" fill="#fff8c4"/></svg>`;
 
@@ -352,6 +372,8 @@ const setBest = (money) => store.set('best' + (city.id === 'mumbai' ? '' : '-' +
 /** Show which city is chosen, before it has loaded. */
 function signpost(c) {
   $('city').textContent = c.name;
+  $('own').lang = c.own[0];
+  $('own').textContent = c.own[1];
   $('twist').textContent = c.twist;
   $('monsoon').textContent = c.nights;
   for (const b of $('cities').children) b.setAttribute('aria-pressed', b.dataset.city === c.id);
@@ -377,14 +399,16 @@ function toMenu() {
   pickWeather(monsoon);
   $('menu').hidden = false;
   $('hud').hidden = $('card').hidden = $('garage').hidden = true;
+  help(false);
+  frameMenu();
+  sound.play('title');
   dress();
   $('wallet').textContent = rupees(garage.s.cash);
   const b = best();
-  $('how').hidden = !!store.get('best') || garage.s.cash > 0; // after a first shift the tips on the road are enough
   $('best').textContent = b ? `Best shift in ${city.name} ${rupees(b)}` : '';
 }
 function start() {
-  sound.start();
+  sound.start('groove');
   sim = new Sim((e, d) => on[e]?.(d), undefined, weather(), garage.kit(), city);
   dress();
   stage.reset();
@@ -455,7 +479,29 @@ $('mute').onclick = () => {
   sound.mute(!sound.muted);
   sound.wake();
   $('mute').textContent = sound.muted ? 'Turn sound on' : 'Turn sound off';
+  tuneButton();
 };
+// Phones only allow sound after a tap, so the first tap anywhere on the start screen brings the music in.
+const waiting = () => (mode === 'menu' || mode === 'load' || mode === 'garage') && !sound.ctx;
+$('menu').onclick = (e) => {
+  if (waiting()) sound.start('title');
+  else if (e.target.closest('#tune')) {
+    sound.mute(!sound.muted);
+    sound.wake();
+  }
+  tuneButton();
+};
+function tuneButton() {
+  const on = !!sound.ctx && !sound.muted;
+  $('tune').classList.toggle('on', on);
+  $('tune').setAttribute('aria-label', on ? 'Turn sound off' : 'Turn sound on');
+}
+function help(show) {
+  $('how').hidden = !show;
+  $('help').setAttribute('aria-expanded', show);
+  $('help').textContent = show ? 'Got it' : 'How to play';
+}
+$('help').onclick = () => help($('how').hidden);
 $('quit').onclick = () => {
   if (mode === 'pause') {
     sound.resume();
@@ -494,6 +540,7 @@ function openGarage() {
     sim.coins = [];
     stage.reset();
   }
+  sound.play('title');
   look = wearing();
   $('menu').hidden = $('hud').hidden = $('card').hidden = true;
   $('garage').hidden = false;
