@@ -14,6 +14,7 @@ No build step: serve this folder over HTTP and open `index.html`, for example `n
 - To add a city, add an entry to `cities.js` and `looks.js` with the same id, and any new blocks to `landmarks.js`.
   Only one city is on the graphics chip at a time: `Stage.visit()` throws the old one away first.
 - `js/stage.js` camera, lights, effects and picture quality levels.
+- `js/bars.js` the 3D handlebar: throttle, brake lever, bulb horn and speedometer. `layBars()` in `main.js` lays the touch areas over it.
 - `js/main.js`, `style.css` touch controls and the on-screen display.
 - `js/arch.js` the start screen's palace arch, drawn to fit any screen; the camera points through its opening.
 - `js/sound.js`, `audio/groove.wav`, `audio/title.mp3` live sound effects and two original loops: one for driving, and a dancing

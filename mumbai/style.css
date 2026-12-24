@@ -68,33 +68,34 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 .pop.bad { color: #ff8a70; }
 .pop.holy { color: #ffd0e6; }
 @keyframes pop { 0% { transform: scale(0.3) rotate(-4deg); opacity: 0; } 14% { transform: scale(1.15) rotate(-4deg); opacity: 1; } 24% { transform: scale(1) rotate(-3deg); } 75% { opacity: 1; } 100% { transform: translateY(-46px) rotate(-3deg); opacity: 0; } }
-#tip { position: absolute; left: 12px; right: 106px; bottom: 128px; margin: 0 auto; width: fit-content; max-width: 310px; padding: 9px 16px; background: var(--pink); border-radius: 14px; font-size: 18px; text-align: center; animation: drop 0.35s; }
+#tip { position: absolute; left: 12px; right: 12px; top: 168px; margin: 0 auto; width: fit-content; max-width: 310px; padding: 9px 16px; background: var(--pink); border-radius: 14px; font-size: 18px; text-align: center; animation: drop 0.35s; }
 #combo { position: absolute; right: 14px; top: 47%; text-align: center; line-height: 1; }
 #combo b { display: block; font: 400 42px/1 Bungee, sans-serif; color: #ffe14d; -webkit-text-stroke: 7px #2b1152; paint-order: stroke fill; }
 #combo i { display: block; height: 6px; margin-top: 5px; border-radius: 3px; background: #ffe14d; }
-.bottom { position: absolute; left: 14px; right: 14px; bottom: 18px; display: flex; gap: 10px; align-items: flex-end; }
-.bottom button { position: relative; width: min(24vw, 96px); height: min(24vw, 96px); padding: 0; border-radius: 50%; background: var(--glass); font-size: 20px; }
-#brake { box-shadow: inset 0 0 0 5px #ff6b57; }
-#brake.on { background: #e23b26; transform: scale(0.94); }
-#brake.call { animation: beat 0.5s infinite alternate; }
-@keyframes beat { to { background: #e23b26; transform: scale(1.1); } }
-#horn { width: min(21vw, 84px); height: min(21vw, 84px); font-size: 18px; }
-.right { margin-left: auto; display: flex; flex-direction: column; align-items: center; gap: 10px; }
-.bottom #gas { width: min(29vw, 116px); height: min(29vw, 116px); background: #1fa850; box-shadow: inset 0 0 0 5px #8dff9a; font: 400 26px/1 Bungee, sans-serif; }
-#gas.on { background: #ff8a1f; box-shadow: inset 0 0 0 5px #ffe14d; transform: scale(0.94); }
-#horn.on { transform: scale(0.92); }
-#horn.full { background: var(--gold); color: var(--plum); }
-#horn svg { position: absolute; inset: 0; transform: rotate(-90deg); fill: none; stroke: rgba(255, 255, 255, 0.2); stroke-width: 6; }
+/* Touch areas over the 3D handlebar (bars.js), placed by main.js. They turn with it. */
+#bars { position: absolute; left: 50%; width: 0; height: 0; pointer-events: none; will-change: transform; }
+#bars > * { position: absolute; padding: 0; background: none; }
+#bars button { pointer-events: auto; border-radius: 40px; }
+#brake, #gas { font: 400 21px/1 Bungee, sans-serif; }
+#brake span, #gas span, #horn span { position: absolute; left: 50%; top: 50%; translate: -50% -50%; -webkit-text-stroke: 5px #1d0f3a; paint-order: stroke fill; }
+#gas span { font-size: 27px; }
+#gas.on span { color: #ffe14d; }
+#brake.on span { color: #ff9a86; }
+#brake::before { content: ''; position: absolute; inset: var(--ring); border-radius: 34px; border: 5px solid #ff4a32; background: rgba(255, 74, 50, 0.35); box-shadow: 0 0 22px 6px rgba(255, 74, 50, 0.8); opacity: 0; }
+#brake.call::before { animation: beat 0.45s infinite alternate; }
+@keyframes beat { from { opacity: 0.25; } to { opacity: 1; } }
+#horn { font-size: 17px; }
+#horn svg { position: absolute; left: 50%; top: 50%; width: 72px; translate: -50% -50%; transform: rotate(-90deg); fill: none; stroke: rgba(29, 15, 58, 0.55); stroke-width: 8; }
 #charge { stroke: var(--gold); stroke-dasharray: 100; }
-#horn.full #charge { stroke: #fff; }
-#gas .speed { display: block; margin-top: 3px; font: 800 14px/1.1 Baloo, sans-serif; }
-#gas .speed b { font: 400 19px/1 Bungee, sans-serif; font-variant-numeric: tabular-nums; }
-#gas.fast { background: #ff8a1f; box-shadow: inset 0 0 0 5px #ffe14d; }
-.bottom #chai { width: 72px; height: 72px; }
-#chai svg { width: 48px; display: block; margin: auto; }
-#chai.full { background: #ffe14d; box-shadow: 0 0 0 5px #fff, 0 0 26px 8px #ff8a1f; animation: sip 0.45s infinite alternate; }
+#horn:not(.full) span { opacity: 0.55; }
+#speed { left: 0; top: 0; translate: -50% 9px; color: #2b1152; font-size: 10px; line-height: 1; text-align: center; }
+#speed b { display: block; font: 400 16px/1 Bungee, sans-serif; font-variant-numeric: tabular-nums; }
+#bars #chai { border-radius: 50%; background: var(--glass); }
+#chai::before { content: ''; position: absolute; inset: -26px -20px 0; }
+#chai svg { position: relative; width: 66%; display: block; margin: auto; }
+#bars #chai.full { background: #ffe14d; box-shadow: 0 0 0 5px #fff, 0 0 26px 8px #ff8a1f; animation: sip 0.45s infinite alternate; }
 #chai.full svg path:last-child { stroke: #7a2e0e; }
-#chai.hot { background: #ff5a1f; }
+#bars #chai.hot { background: #ff5a1f; }
 @keyframes sip { to { transform: scale(1.14) rotate(5deg); } }
 
 /* ---------- start screen: the street through a palace arch, in orange, pink and magenta */
@@ -207,11 +208,9 @@ dd { margin: 0; text-align: right; color: var(--gold); font-variant-numeric: tab
 
 @media (max-width: 350px) { #lives svg { width: 21px; } }
 @media (max-height: 560px) {
-  .bottom button, #horn { width: 76px; height: 76px; }
-  .bottom #gas { width: 88px; height: 88px; }
-  .bottom #chai { width: 58px; height: 58px; }
-  #tip { bottom: 104px; }
+  #tip { top: 160px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  #lives svg, #brake.call, #chai.full { animation: none; }
+  #lives svg, #brake.call::before, #bars #chai.full { animation: none; }
+  #brake.call::before { opacity: 1; }
 }

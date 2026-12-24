@@ -1,5 +1,6 @@
 // Ties it together: loading, touch controls, the on-screen display and the frame loop.
 import { Stage } from './stage.js';
+import { barsLayout } from './bars.js';
 import { Sim, ZONE, MONSOON_START } from './sim.js';
 import { Sound } from './sound.js';
 import { LOOKS } from './looks.js';
@@ -128,7 +129,27 @@ async function travel(to) {
 }
 function fit() {
   stage?.resize(window.innerWidth, window.innerHeight, level);
+  layBars();
   frameMenu();
+}
+/** Lay the touch areas over the handlebar. They reach well past what is drawn, out to the screen's edges. */
+function layBars() {
+  const L = barsLayout(innerWidth, innerHeight),
+    side = Math.min(innerWidth / 2, L.half + 40) + 30, // spare, for when the bar is turned
+    inner = L.half - L.grip - 34,
+    top = L.flat ? 44 : 52;
+  const put = (id, x, y, w, h) => Object.assign($(id).style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
+  $('bars').style.top = innerHeight - L.up + 'px';
+  put('brake', -side, -top, side - inner, top + L.up + 100);
+  put('gas', inner, -top, side - inner, top + L.up + 100);
+  const y = L.flat ? 68 : 82;
+  put('horn', -L.gripX - L.grip / 2 + 36 - 44, -y - 42, 96, 82);
+  put('chai', L.gripX - 24, -y - 38, 70, 70);
+  // words sit on the grips, not in the middle of the larger touch areas
+  for (const [id, x] of [['brake', side - L.gripX], ['gas', L.gripX - inner]]) Object.assign($(id).firstElementChild.style, { left: x + 'px', top: top + 'px' });
+  $('horn').lastElementChild.style.left = $('horn').firstElementChild.style.left = '44px';
+  const pad = (side - L.gripX - L.grip / 2 - 6) | 0;
+  $('brake').style.setProperty('--ring', `10px ${((side - inner) - pad - L.grip - 12) | 0}px ${L.up + 72}px ${pad}px`);
 }
 /** Fit the palace arch to the space the start screen leaves, and point the camera through it. */
 function frameMenu() {
@@ -308,7 +329,7 @@ function hud(dt) {
     $('money').classList.add('up');
   }
   $('kmh').textContent = Math.round(sim.v * 3.6);
-  $('gas').classList.toggle('fast', sim.racing);
+  $('bars').style.transform = `rotate(${stage.lock.toFixed(3)}rad)`;
   $('chai').classList.toggle('full', sim.chai >= 1 && !sim.turbo);
   $('chai').classList.toggle('hot', sim.turbo > 0);
   $('tea').setAttribute('y', 60 - 48 * sim.chai);
@@ -352,7 +373,7 @@ function hud(dt) {
       box = $('hud').getBoundingClientRect(),
       x = clamp(p.x - box.left - 30, 8, box.width - 228);
     b.hidden = p.behind;
-    b.style.transform = `translate(${x}px, ${Math.max(p.y - b.offsetHeight - 14, 190)}px)`;
+    b.style.transform = `translate(${x}px, ${Math.max(p.y - b.offsetHeight - 14, $('tip').hidden ? 190 : 242)}px)`;
   }
 }
 
@@ -399,7 +420,7 @@ function toMenu() {
   stage.reset();
   pickWeather(monsoon);
   $('menu').hidden = false;
-  $('hud').hidden = $('card').hidden = $('garage').hidden = true;
+  $('hud').hidden = $('bars').hidden = $('card').hidden = $('garage').hidden = true;
   help(false);
   frameMenu();
   sound.play('title');
@@ -418,11 +439,11 @@ function start() {
   touches.clear();
   $('pops').replaceChildren();
   $('menu').hidden = $('card').hidden = $('garage').hidden = true;
-  $('hud').hidden = false;
+  $('hud').hidden = $('bars').hidden = false;
   lives();
   mode = 'run';
   perf.start();
-  teach('gas', 'Drag to steer. Hold Go! to speed up', 5);
+  teach('bars', 'Hold the right grip to go. Slide your thumb to steer', 6);
 }
 function card(title, sub, stats, button) {
   $('title').textContent = title;
@@ -543,7 +564,7 @@ function openGarage() {
   }
   sound.play('title');
   look = wearing();
-  $('menu').hidden = $('hud').hidden = $('card').hidden = true;
+  $('menu').hidden = $('hud').hidden = $('bars').hidden = $('card').hidden = true;
   $('garage').hidden = false;
   shelf();
 }
@@ -641,7 +662,8 @@ function pedals() {
 addEventListener('pointerdown', (e) => {
   if (mode !== 'run' || e.target.closest?.('#pause')) return;
   const b = e.target.closest?.('button')?.id;
-  touches.set(e.pointerId, { x: e.clientX, brake: b === 'brake', gas: b === 'gas', horn: b === 'horn' });
+  const grip = b === 'brake' || b === 'gas';
+  touches.set(e.pointerId, { x: e.clientX, slack: grip ? 7 : 0, reach: grip ? 1.7 : 1, brake: b === 'brake', gas: b === 'gas', horn: b === 'horn' });
   if (b === 'chai') sim.sip();
   if (b === 'horn') {
     sim.honk();
@@ -652,9 +674,17 @@ addEventListener('pointerdown', (e) => {
 addEventListener('pointermove', (e) => {
   const t = touches.get(e.pointerId);
   if (!t || mode !== 'run') return;
-  // A drag across about two thirds of the screen crosses the whole road.
-  sim.tx = clamp(sim.tx + ((e.clientX - t.x) / Math.min(innerWidth, 520)) * 14, -4.7, 4.7);
+  let dx = e.clientX - t.x;
   t.x = e.clientX;
+  if (t.slack > 0) {
+    // a thumb pressing down on a grip rolls a little: that is not steering yet
+    const spare = Math.min(t.slack, Math.abs(dx));
+    t.slack -= spare;
+    dx -= Math.sign(dx) * spare;
+  }
+  // A drag across about two thirds of the screen crosses the whole road. A thumb that is
+  // holding a grip has less room before the edge of the screen, so it steers further.
+  sim.tx = clamp(sim.tx + (dx / Math.min(innerWidth, 520)) * 14 * t.reach, -4.7, 4.7);
 });
 function lift(e) {
   if (touches.get(e.pointerId)?.horn) $('horn').classList.remove('on');
@@ -735,7 +765,7 @@ function tick(real) {
     if (dir) sim.tx = clamp(sim.x + dir * 2.2, -4.6, 4.6);
     sim.update(dt);
     if (!learnt.horn && sim.cars.some((c) => !c.big && c.kind !== 'cow' && c.s > sim.s + 8 && c.s < sim.s + 26 && Math.abs(c.x - sim.x) < 1.3))
-      teach('horn', 'Tap the horn and they will move over', 4);
+      teach('horn', 'Squeeze the horn and they will move over', 4);
   } else if (mode === 'menu') {
     sim.t += dt;
     sim.v = 8;
@@ -744,7 +774,7 @@ function tick(real) {
     sim.vx = Math.cos(sim.t * 0.7) * 0.35;
     sim.x = Math.sin(sim.t * 0.7) * 0.5;
   } else sim.v = 0; // over, or standing in the garage
-  stage.render(sim, dt, mode);
+  stage.render(sim, dt, mode, $('horn').classList.contains('on'));
   if (mode === 'run' || mode === 'over') hud(dt);
   sound.drive(sim.v, mode === 'run', (sim.gas || sim.turbo > 0) && !sim.braking);
   sound.rain(mode === 'run' || mode === 'over' ? sim.rain : 0);

@@ -33,14 +33,13 @@
   <div id="pops" aria-live="polite"></div>
   <div id="tip" hidden></div>
   <div id="combo" hidden><b></b><span>combo</span><i></i></div>
-  <div class="bottom">
-    <button id="brake">Brake</button>
-    <button id="horn"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45"/><circle id="charge" cx="50" cy="50" r="45" pathLength="100"/></svg><span>Horn</span></button>
-    <div class="right">
-      <button id="chai" aria-label="Chai turbo"><svg viewBox="0 0 60 70" aria-hidden="true"><defs><clipPath id="cup"><path d="M12 12H48L43 60H17Z"/></clipPath></defs><g clip-path="url(#cup)"><rect width="60" height="70" fill="rgba(255,255,255,.2)"/><rect id="tea" width="60" height="70" y="60" fill="#c8702a"/></g><path d="M20 14L23 58M30 14V58M40 14L37 58" stroke="rgba(255,255,255,.35)" stroke-width="2"/><path d="M10 10H50L44.5 62H15.5Z" fill="none" stroke="#fff" stroke-width="3.5" stroke-linejoin="round"/></svg></button>
-      <button id="gas">Go!<span class="speed"><b id="kmh">0</b> km/h</span></button>
-    </div>
-  </div>
+</div>
+<div id="bars" hidden>
+  <button id="brake"><span>Brake</span></button>
+  <button id="horn"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45"/><circle id="charge" cx="50" cy="50" r="45" pathLength="100"/></svg><span>Horn</span></button>
+  <p id="speed"><b id="kmh">0</b>km/h</p>
+  <button id="chai" aria-label="Chai turbo"><svg viewBox="0 0 60 70" aria-hidden="true"><defs><clipPath id="cup"><path d="M12 12H48L43 60H17Z"/></clipPath></defs><g clip-path="url(#cup)"><rect width="60" height="70" fill="rgba(255,255,255,.2)"/><rect id="tea" width="60" height="70" y="60" fill="#c8702a"/></g><path d="M20 14L23 58M30 14V58M40 14L37 58" stroke="rgba(255,255,255,.35)" stroke-width="2"/><path d="M10 10H50L44.5 62H15.5Z" fill="none" stroke="#fff" stroke-width="3.5" stroke-linejoin="round"/></svg></button>
+  <button id="gas"><span>Go!</span></button>
 </div>
 
 <main id="menu" class="sheet">
@@ -48,10 +47,10 @@
   <h1>AutoRick</h1>
   <div id="window">
     <ul id="how" hidden>
-      <li><b>Drag</b> to steer. Squeeze past traffic.</li>
-      <li><b>Go!</b> for speed. Close shaves pay double.</li>
-      <li><b>Horn</b> makes small vehicles move over.</li>
-      <li><b>Brake</b> beside anyone waving on the left.</li>
+      <li><b>Slide</b> a thumb left or right to steer.</li>
+      <li><b>Right grip:</b> hold to go faster.</li>
+      <li><b>Bulb horn:</b> small vehicles move over.</li>
+      <li><b>Left grip:</b> brake beside anyone waving.</li>
       <li><b>Chai</b> fills as you drive well. Tap it for turbo.</li>
     </ul>
   </div>

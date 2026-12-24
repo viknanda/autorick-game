@@ -6,6 +6,7 @@ import { World } from './world.js';
 import { softSpot } from './street.js';
 import { RIDERS } from './riders.js';
 import { ZONE } from './sim.js';
+import { Bars } from './bars.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const C = (c) => new THREE.Color(c);
@@ -105,6 +106,7 @@ export class Stage {
     S.add(sun, sun.target);
     const rim = (this.rim = new THREE.DirectionalLight('#ffb070', 1.4));
     S.add(rim, rim.target);
+    this.bars = new Bars();
     this.level = 0;
     this.kick = 0;
     this.flash = 0;
@@ -126,6 +128,7 @@ export class Stage {
     if (this.auto) this.auto.visible = false;
     this.auto = this.rides[key];
     this.auto.visible = true;
+    this.bars.dress(ride, paint.body);
     this.underglow = ride === 'neon';
     this.flames?.forEach((f) => this.auto.add(f));
   }
@@ -392,6 +395,7 @@ export class Stage {
     this.shadows = q.shadow; // see mood(): switching castShadow would rebuild every shader and freeze the game
     this.cam.aspect = w / h;
     this.cam.updateProjectionMatrix();
+    this.bars.resize(w, h);
   }
 
   // ---------- moments
@@ -549,7 +553,7 @@ export class Stage {
     this.used.set(c.id, m);
     return m;
   }
-  render(sim, dt, mode) {
+  render(sim, dt, mode, honking = false) {
     const t = (this.time = (this.time || 0) + dt),
       a = this.auto,
       z = -sim.s,
@@ -670,6 +674,10 @@ export class Stage {
     this.rim.position.set(sim.x + 6, 9, z - 20);
     this.rim.target.position.set(sim.x, 0, z);
     this.renderer.render(this.scene, this.cam);
+    if (mode === 'run' || mode === 'over') {
+      this.lock = this.bars.update(sim, dt, honking);
+      this.bars.render(this.renderer, this);
+    }
   }
   passengers(sim, t, dt) {
     const st = sim.stop,
