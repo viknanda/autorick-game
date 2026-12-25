@@ -45,35 +45,28 @@
   <div id="combo" hidden><b></b><span>combo</span><i></i></div>
 </div>
 <div id="bars" hidden>
-  <button id="left" aria-label="Turn left"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3L4 12L15 21V15.5H21V8.5H15Z"/></svg>Left</span></button>
+  <button id="left" aria-label="Turn left"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3L4 12L15 21V15.5H21V8.5H15Z"/></svg><b>Left</b></span></button>
   <button id="horn"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45"/><circle id="charge" cx="50" cy="50" r="45" pathLength="100"/></svg><span>Horn</span></button>
   <p id="speed"><b id="kmh">0</b>km/h</p>
   <button id="chai" aria-label="Chai turbo"><svg viewBox="0 0 60 70" aria-hidden="true"><defs><clipPath id="cup"><path d="M12 12H48L43 60H17Z"/></clipPath></defs><g clip-path="url(#cup)"><rect width="60" height="70" fill="rgba(255,255,255,.2)"/><rect id="tea" width="60" height="70" y="60" fill="#c8702a"/></g><path d="M20 14L23 58M30 14V58M40 14L37 58" stroke="rgba(255,255,255,.35)" stroke-width="2"/><path d="M10 10H50L44.5 62H15.5Z" fill="none" stroke="#fff" stroke-width="3.5" stroke-linejoin="round"/></svg></button>
-  <button id="right" aria-label="Turn right"><span>Right<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3L20 12L9 21V15.5H3V8.5H9Z"/></svg></span></button>
+  <button id="right" aria-label="Turn right"><span><b>Right</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3L20 12L9 21V15.5H3V8.5H9Z"/></svg></span></button>
+  <button id="brake" hidden><span>Brake</span></button>
+  <div id="steer" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3L4 12L15 21Z"/></svg><i id="knob"></i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3L20 12L9 21Z"/></svg></div>
+  <i id="thumb" hidden></i>
   <p id="pedal">Cruising</p>
 </div>
 
 <main id="menu" class="sheet">
   <svg id="arch" aria-hidden="true"></svg>
   <h1>AutoRick</h1>
-  <div id="window">
-    <ul id="how" hidden>
-      <li id="how-turn"><b>Hold a side</b> to turn that way.</li>
-      <li id="how-speed"></li>
-      <li id="how-horn"><b>Horn</b> clears small vehicles.</li>
-      <li><b>Stop</b> on the left for passengers.</li>
-      <li id="how-chai"><b>Chai</b> is turbo. Tap it when full.</li>
-      <li><button id="practise">Practise the controls</button></li>
-      <li hidden><button id="install">Install the app</button></li>
-    </ul>
-  </div>
+  <div id="window"></div>
   <div class="foot">
     <h2 class="plate"><span id="city">Mumbai</span> <span id="own"></span></h2>
     <p id="twist"></p>
     <div id="cities" class="when" role="group" aria-label="City"></div>
     <div class="when" role="group" aria-label="When to drive"><button id="sunset">Sunset</button><button id="monsoon">Monsoon night</button></div>
     <button id="go" class="big" disabled>Loading…</button>
-    <div class="pair"><button id="shop">Garage <b id="wallet"></b></button><button id="help" aria-expanded="false" aria-controls="how">How to play</button><button id="tune" aria-label="Turn sound on"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="horn" d="M4 9.5H8L13 5V19L8 14.5H4Z"/><path class="waves" d="M16.2 9A4.3 4.3 0 0 1 16.2 15M18.7 6.5A7.8 7.8 0 0 1 18.7 17.5"/><path class="off" d="M16.5 9.5L21.5 14.5M21.5 9.5L16.5 14.5"/></svg></button></div>
+    <div class="pair"><button id="shop">Garage <b id="wallet"></b></button><button id="help">Controls</button><button id="tune" aria-label="Turn sound on"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="horn" d="M4 9.5H8L13 5V19L8 14.5H4Z"/><path class="waves" d="M16.2 9A4.3 4.3 0 0 1 16.2 15M18.7 6.5A7.8 7.8 0 0 1 18.7 17.5"/><path class="off" d="M16.5 9.5L21.5 14.5M21.5 9.5L16.5 14.5"/></svg></button></div>
     <p id="best"></p>
   </div>
 </main>
@@ -111,6 +104,33 @@
   </div>
 </section>
 
+<section id="pick" class="sheet" hidden>
+  <div class="panel">
+    <h2>Pick your controls</h2>
+    <div id="ways" role="group" aria-label="Controls">
+      <button data-way="sides">
+        <svg viewBox="0 0 120 92" aria-hidden="true"><rect class="phone" x="29" y="3" width="62" height="86" rx="9"/><path class="lane" d="M55 24L47 60M65 24L73 60"/><path class="lit" d="M46 63L35 72L46 81ZM74 63L85 72L74 81Z"/><path class="skin" d="M4 88Q18 86 33 75M116 88Q102 86 87 75"/></svg>
+        <strong>Hold a side</strong><span id="way-sides"></span>
+      </button>
+      <button data-way="pedals">
+        <svg viewBox="0 0 120 92" aria-hidden="true"><rect class="phone" x="29" y="3" width="62" height="86" rx="9"/><path class="lane" d="M55 24L47 52M65 24L73 52"/><path class="lit" d="M34 62L41 56V68ZM60 62L53 56V68Z"/><rect class="fast" x="66" y="54" width="21" height="13" rx="4"/><rect class="slow" x="66" y="71" width="21" height="13" rx="4"/><path class="skin" d="M4 88Q24 86 46 66M116 88Q102 82 83 64"/></svg>
+        <strong>Slide and pedal</strong><span>Left thumb slides to steer. Right thumb has Go and Brake.</span>
+      </button>
+    </div>
+    <button id="pedals" class="plain"></button>
+    <ul id="how">
+      <li id="how-keys"><b>Left and right arrows</b> turn, <b>up</b> speeds up, <b>down</b> brakes.</li>
+      <li id="how-horn"><b>Horn</b> clears small vehicles.</li>
+      <li><b>Stop</b> on the left for passengers.</li>
+      <li id="how-chai"><b>Chai</b> is turbo. Tap it when full.</li>
+    </ul>
+    <button id="drive-on" class="big"></button>
+    <button id="practise" class="second">Practise first</button>
+    <button id="install" class="plain" hidden>Install the app</button>
+    <button id="unpick" class="plain">Back</button>
+  </div>
+</section>
+
 <section id="card" class="sheet" hidden>
   <div class="panel">
     <h2 id="title"></h2>
@@ -119,7 +139,7 @@
     <button id="again" class="big"></button>
     <button id="tuneup" class="second">Garage</button>
     <button id="relevel" class="second">Set level again</button>
-    <button id="pedals" class="second"></button>
+    <button id="controls" class="second">Controls</button>
     <button id="mute" class="plain"></button>
     <button id="quit" class="plain">End this shift</button>
     <p id="perf"></p>

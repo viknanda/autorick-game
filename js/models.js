@@ -97,7 +97,7 @@ function eye(c, x, y, s, f = 1) {
 }
 export const SKINS = {
   classic: {
-    name: "GABBAR'S RIDE",
+    name: 'SINGULARITY RIDE',
     body: '#0d8a4a',
     dark: '#06592f',
     roof: '#ffc21f',

@@ -1,6 +1,6 @@
 // The garage: what you own, what it costs and what it does. No graphics in here.
 export const RIDES = [
-  { id: 'classic', name: "Gabbar's Ride", price: 0, perk: 'The one that started it all', kit: {} },
+  { id: 'classic', name: 'Singularity Ride', price: 0, perk: 'The one that started it all', kit: {} },
   { id: 'truck', name: 'Highway Rani', price: 2500, perk: 'Truck-art charm: tips are 25% bigger', kit: { tips: 1.25 } },
   { id: 'royal', name: 'Baraat Express', price: 5000, perk: 'Comfy seats: passengers wait 25% longer', kit: { patience: 1.25 } },
   { id: 'neon', name: 'Bollywood Nights', price: 9000, perk: 'Kettle on board: chai fills 50% faster', kit: { chai: 1.5 } },

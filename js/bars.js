@@ -9,12 +9,13 @@ const UNIT = 1 / 200, // keeps the scene close to its camera, where the street's
 const LIFT = 48; // how far the grips rise and fall at full lock
 const skin = () => patch(new THREE.MeshStandardMaterial({ vertexColors: true }), 'plain');
 
-/** Where the handlebar goes on a screen of this size. main.js uses the same numbers. */
-export function barsLayout(w, h) {
+/** Where the handlebar goes on a screen of this size. main.js uses the same numbers.
+ *  pedals: the left thumb steers and the right one drives, so the bar sits higher, with a brake pedal under its right grip. */
+export function barsLayout(w, h, pedals = false) {
   const flat = h < 560, // a phone on its side
     span = Math.min(w, flat ? 720 : 520),
     grip = clamp(span * 0.27, 84, 126);
-  return { flat, half: span / 2, grip, gripX: span / 2 - 10 - grip / 2, up: flat ? 58 : 80, dial: flat ? 34 : clamp(span * 0.108, 34, 46) };
+  return { flat, half: span / 2, grip, gripX: span / 2 - 10 - grip / 2, up: flat ? (pedals ? 94 : 58) : pedals ? 122 : 80, brake: flat ? 54 : 66, dial: flat ? 34 : clamp(span * 0.108, 34, 46) };
 }
 
 /** A rubber grip with ribs along it, so that you can see it twist. */
@@ -146,6 +147,12 @@ export class Bars {
     this.bulb = add(this.horn, M(sph(25, 30, 22), mat('#1f1f26', { roughness: 0.32 })), M(new THREE.TorusGeometry(24.6, 1.7, 8, 40), mat('#3a3a44', { roughness: 0.4 }), 0, 0, 0, 0, 1.2));
     this.bulb.scale.set(1.08, 0.94, 1);
 
+    // a brake pedal under the right hand, for when that thumb does the driving
+    this.pedal = new THREE.Group();
+    this.right.add(this.pedal);
+    add(this.pedal, M(box(104, 44, 12, 8), red), ...[-1, 0, 1].map((i) => M(box(88, 4, 5, 1), mat('#8f1512', { roughness: 0.7 }), 0, i * 13, 7)));
+    this.arms = add(this.right, ...[-1, 1].map((s) => M(cyl(4, 4, 50, 10), steel, s * 34, -34, -14)));
+
     // cables looping back to the headlamp
     this.cables = new THREE.Group();
     this.turn.add(this.cables);
@@ -181,7 +188,7 @@ export class Bars {
     this.dial.add(this.cowl);
   }
   resize(w, h) {
-    const L = (this.at = barsLayout(w, h)),
+    const L = (this.at = barsLayout(w, h, this.pedals)),
       k = L.grip / 107;
     this.cam.aspect = w / h;
     this.cam.fov = (Math.atan((h * UNIT) / 2 / FAR) * 360) / Math.PI;
@@ -197,7 +204,15 @@ export class Bars {
     this.clamps[1].position.x = -inner;
     this.lever.position.set(inner, 27, 6);
     this.lever.scale.x = k;
-    this.horn.position.set(-L.grip / 2 + 36, L.flat ? 68 : 82, 0);
+    // the horn moves over to the hand that is not steering
+    const side = this.pedals ? 1 : -1;
+    (this.pedals ? this.right : this.left).add(this.horn);
+    this.horn.position.set(side * (L.grip / 2 - 36), L.flat ? 68 : 82, 0);
+    this.horn.scale.x = -side;
+    this.horn.rotation.z = this.pedals ? -0.75 : 0;
+    this.lever.visible = !this.pedals;
+    this.pedal.visible = this.arms.visible = !!this.pedals;
+    this.pedal.scale.x = this.arms.scale.x = k;
     this.cables.children.forEach((c) => c.children.forEach((m) => m.geometry.dispose()));
     this.cables.clear();
     const g = new THREE.Group(),
@@ -227,6 +242,8 @@ export class Bars {
     this.go.visible = !this.fast.visible;
     this.lever.rotation.z = this.squeeze * 0.13;
     this.lever.position.y = lerp(33, 24, this.squeeze);
+    this.pedal.position.set(0, -this.at.brake - this.squeeze * 3, -this.squeeze * 14);
+    this.pedal.rotation.x = -this.squeeze * 0.35;
     const q = this.squash;
     this.bulb.scale.set(1.08 + q * 0.16, 0.94 - q * 0.3, 1);
     this.pointer.rotation.z = -Math.PI * (0.8 + this.needle * 1.4);

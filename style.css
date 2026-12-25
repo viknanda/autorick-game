@@ -8,7 +8,7 @@
 }
 * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
-html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--plum); }
+html, body { height: 100%; overflow: hidden; overflow: clip; overscroll-behavior: none; background: var(--plum); }
 body {
   position: fixed; inset: 0; color: #fff; font: 800 16px/1.3 Baloo, 'Baloo 2', system-ui, sans-serif;
   user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none;
@@ -76,16 +76,33 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 #bars { position: absolute; left: 50%; width: 0; height: 0; pointer-events: none; will-change: transform; }
 #bars > * { position: absolute; padding: 0; background: none; }
 #bars button { pointer-events: auto; border-radius: 40px; }
-#left, #right { font: 400 17px/1 Bungee, sans-serif; }
-#left span, #right span, #horn span { position: absolute; left: 50%; top: 50%; translate: -50% -50%; -webkit-text-stroke: 5px #1d0f3a; paint-order: stroke fill; }
+#left, #right, #brake { font: 400 17px/1 Bungee, sans-serif; }
+#left span, #right span, #horn span, #brake span { position: absolute; left: 50%; top: 50%; translate: -50% -50%; -webkit-text-stroke: 5px #1d0f3a; paint-order: stroke fill; }
 #left span, #right span { display: flex; align-items: center; gap: 3px; }
 #left svg, #right svg { width: 30px; height: 30px; overflow: visible; fill: var(--gold); stroke: #1d0f3a; stroke-width: 5; stroke-linejoin: round; paint-order: stroke fill; }
-#left.on span, #right.on span { color: #ffe14d; }
+#left.on span, #right.on span, #brake.on span { color: #ffe14d; }
 #left.on svg, #right.on svg { fill: #fff; transform: scale(1.25); }
-#left::before, #right::before { content: ''; position: absolute; inset: var(--ring); border-radius: 34px; border: 5px solid var(--glow, #ff4a32); background: color-mix(in srgb, var(--glow, #ff4a32) 35%, transparent); box-shadow: 0 0 22px 6px var(--glow, #ff4a32); opacity: 0; }
-#left.call::before, #right.call::before { animation: beat 0.45s infinite alternate; }
-#left.try, #right.try { --glow: #ffc62e; }
-#left.try::before, #right.try::before { animation: beat 0.45s infinite alternate; }
+#left::before, #right::before, #brake::before, #steer::before { content: ''; position: absolute; inset: var(--ring, 0); border-radius: 34px; border: 5px solid var(--glow, #ff4a32); background: color-mix(in srgb, var(--glow, #ff4a32) 35%, transparent); box-shadow: 0 0 22px 6px var(--glow, #ff4a32); opacity: 0; }
+#left.call::before, #right.call::before, #brake.call::before { animation: beat 0.45s infinite alternate; }
+#left.try, #right.try, #brake.try, #steer.try { --glow: #ffc62e; }
+#left.try::before, #right.try::before, #brake.try::before, #steer.try::before { animation: beat 0.45s infinite alternate; }
+/* left thumb steers, right thumb drives: the strip is the road, and its knob is the rickshaw */
+#bars #steer { display: flex; align-items: center; justify-content: space-between; padding: 0 5px; border-radius: 25px; background: linear-gradient(90deg, transparent calc(36% - 1.5px), rgba(255, 255, 255, 0.4) 0 calc(36% + 1.5px), transparent 0 calc(64% - 1.5px), rgba(255, 255, 255, 0.4) 0 calc(64% + 1.5px), transparent 0), var(--glass); box-shadow: inset 0 0 0 3px var(--gold); }
+#steer::before { border-radius: 25px !important; }
+#steer svg { width: 21px; fill: var(--gold); }
+#steer.on svg { fill: #fff; }
+#knob { position: absolute; left: 50%; top: 50%; width: 42px; height: 42px; margin: -21px; border-radius: 50%; border: 3px solid #fff; background: var(--gold) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 11L8 4H16L18 11V18H6Z' fill='%230d8a4a' stroke='%231d0f3a' stroke-width='1.5' stroke-linejoin='round'/%3E%3Cpath d='M8.6 10.5L9.6 6H14.4L15.4 10.5Z' fill='%23fff3d6'/%3E%3Cpath d='M6.5 18H9.5V20.5H6.5ZM14.5 18H17.5V20.5H14.5Z' fill='%231d0f3a'/%3E%3C/svg%3E") center / 27px no-repeat; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5); will-change: transform; }
+#steer.on #knob { box-shadow: 0 0 0 4px rgba(255, 225, 77, 0.6); }
+/* the practice's own thumb, showing the move */
+#thumb { width: 46px; height: 46px; margin: -23px; border-radius: 50%; border: 4px solid #fff; background: rgba(255, 255, 255, 0.4) !important; box-shadow: 0 0 0 3px #1d0f3a; }
+#thumb.to-left, #thumb.to-right { left: var(--sx); top: 0; animation: to-side 1.5s infinite; }
+#thumb.to-left { --far: -44px; }
+#thumb.to-right { --far: 44px; }
+#thumb.press { left: var(--gx); top: 0; animation: press 1.5s infinite; }
+#thumb.to-brake { left: var(--gx); top: 0; --down: var(--by); animation: to-brake 1.5s infinite; }
+@keyframes to-side { 0% { opacity: 0; transform: scale(1.4); } 20% { opacity: 1; transform: none; } 65%, 85% { opacity: 1; transform: translateX(var(--far)); } 100% { opacity: 0; transform: translateX(var(--far)); } }
+@keyframes press { 0% { opacity: 0; transform: scale(1.5); } 25%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes to-brake { 0% { opacity: 0; } 20% { opacity: 1; transform: none; } 60%, 85% { opacity: 1; transform: translateY(var(--by)); } 100% { opacity: 0; transform: translateY(var(--by)); } }
 /* what the pedal is doing, under the dial */
 #pedal { left: 0; top: var(--under); translate: -50% 0; min-width: 84px; padding: 3px 9px 1px !important; border-radius: 11px; background: var(--glass) !important; font-size: 13px; line-height: 1.25; text-align: center; white-space: nowrap; }
 #pedal.go { background: #1fa850 !important; }
@@ -137,10 +154,6 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 #tune .horn { fill: #ffcf6b; }
 #tune.on .off, #tune:not(.on) .waves { display: none; }
 #window { flex: 1; min-height: 0; width: min(100%, 540px); margin-top: 10px; display: flex; align-items: flex-end; justify-content: center; }
-#how { width: 100%; margin: 0 12px 34px; padding: 8px 12px; border: 14px solid; border-image: var(--leaf) 20 fill / 20px; list-style: none; color: #3d0a36; font-size: 16px; line-height: 1.25; }
-#how li + li { margin-top: 5px; }
-#how button { min-height: 44px; margin-top: 2px; padding: 3px 14px 0; border-radius: 12px; background: var(--deep); color: var(--ivory); }
-#how b { color: var(--madder); }
 .foot { flex: none; width: min(100%, 420px); text-align: center; }
 .plate { width: fit-content; min-width: 210px; margin: -25px auto 0; padding: 0 12px; border: 11px solid; border-image: var(--plate) 20 fill / 20px; color: #ffe2a0; font: 400 25px/1.15 Rozha, Georgia, serif; white-space: nowrap; }
 #own { margin-left: 6px; color: var(--ivory); font-family: Names, serif; }
@@ -172,7 +185,6 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
   .when button, .pair button { min-height: 44px; }
   #menu .big { min-height: 50px; }
   #twist { margin: 2px 0 4px; }
-  #how { margin-bottom: 10px; font-size: 15px; }
 }
 /* ---------- cards */
 .sheet { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 34px 20px 24px; }
@@ -189,6 +201,27 @@ dd { margin: 0; text-align: right; color: var(--gold); font-variant-numeric: tab
 #perf { margin-top: 6px; font-size: 14px; color: #c9b8e6; }
 #ask { justify-content: flex-start; padding-block: 16px; background: rgba(29, 15, 58, 0.78); overflow-y: auto; touch-action: pan-y; }
 #level { justify-content: flex-start; padding-block: 16px; background: rgba(29, 15, 58, 0.78); overflow-y: auto; touch-action: pan-y; }
+/* choosing between the two ways to drive */
+#pick { justify-content: flex-start; padding-block: 16px; background: rgba(29, 15, 58, 0.78); overflow-y: auto; touch-action: pan-y; }
+#pick button { touch-action: pan-y; }
+#pick h2 { font-size: min(24px, 6.2vw); }
+#pick .panel { padding: 16px 18px 8px; }
+#pick .big { min-height: 58px; }
+#pick .second { margin-bottom: 4px; }
+#ways { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0 2px; }
+#ways button { display: flex; flex-direction: column; align-items: center; padding: 10px 7px; border-radius: 18px; border: 4px solid transparent; background: rgba(255, 255, 255, 0.1); }
+#ways [aria-pressed='true'] { border-color: #37d3f5; background: rgba(55, 211, 245, 0.2); }
+#ways svg { width: min(100%, 120px); }
+#ways strong { margin-top: 6px; font-size: 18px; line-height: 1.15; }
+#ways span { margin-top: 3px; font-size: 14px; line-height: 1.2; color: var(--cream); }
+#ways .phone { fill: #6a3a8c; stroke: #fff; stroke-width: 3; }
+#ways .lane { fill: none; stroke: #fff; stroke-width: 2; opacity: 0.6; }
+#ways .lit { fill: var(--gold); }
+#ways .fast { fill: #35c766; }
+#ways .slow { fill: #ff4a32; }
+#ways .skin { fill: none; stroke: #d9a077; stroke-width: 12; stroke-linecap: round; }
+#how { margin: 8px 0 12px; padding: 0; list-style: none; font-size: 16px; line-height: 1.35; color: var(--cream); }
+#how b { color: var(--gold); }
 /* the drawing of a phone being tipped (phone.js) */
 .tipping { display: block; overflow: visible; }
 .tipping path { stroke-linejoin: round; stroke-linecap: round; }
@@ -247,8 +280,18 @@ dd { margin: 0; text-align: right; color: var(--gold); font-variant-numeric: tab
 
 @media (max-width: 350px) { #lives svg { width: 21px; } }
 @media (max-height: 560px) {
-  #tip { top: 160px; }
+  #tip { top: 160px; max-width: 290px; }
   #demo { top: 60px; left: 50%; width: 138px; padding: 3px; }
+  #pick .panel { width: min(100%, 640px); padding: 10px 18px 6px; display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; align-items: center; }
+  #pick h2, #ways { grid-column: 1 / 3; }
+  #ways { margin: 6px 0; }
+  #ways button { display: grid; grid-template-columns: 74px 1fr; column-gap: 8px; padding: 5px 7px; }
+  #ways svg { width: 74px; grid-row: 1 / 3; }
+  #how { grid-area: 3 / 1 / 5 / 2; margin: 0; font-size: 15px; }
+  #pick .big { grid-column: 2; min-height: 50px; margin: 2px 0 9px; }
+  #pick .second { grid-column: 2; min-height: 44px; margin-bottom: 6px; }
+  #pedals { grid-area: 5 / 1; }
+  #unpick { grid-area: 5 / 2; }
   /* pictures on the left, words and buttons on the right */
   #ask .panel, #level .panel { width: min(100%, 640px); padding: 14px 18px; display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; align-items: center; }
   #ask h2, #level h2 { grid-column: 1 / 3; }
@@ -262,6 +305,6 @@ dd { margin: 0; text-align: right; color: var(--gold); font-variant-numeric: tab
   #ask .big, #level .big { min-height: 54px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  #lives svg, #left::before, #right::before, #pedal.want, #bars #chai.full { animation: none !important; }
-  #left.call::before, #right.call::before, #left.try::before, #right.try::before { opacity: 1; }
+  #lives svg, #left::before, #right::before, #brake::before, #steer::before, #thumb, #pedal.want, #bars #chai.full { animation: none !important; }
+  #left.call::before, #right.call::before, #left.try::before, #right.try::before, #brake.call::before, #brake.try::before, #steer.try::before { opacity: 1; }
 }
