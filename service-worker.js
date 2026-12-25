@@ -47,8 +47,8 @@ const FILES = [
   'audio/groove.wav',
   'audio/silence.wav',
   'audio/title.mp3',
-  'assets/apple-touch-icon.png',
-  'assets/icon-192.png',
+  'assets/autorick-180.png',
+  'assets/autorick-192.png',
 ];
 const BIG = /\/(vendor|fonts|audio|assets)\//;
 
