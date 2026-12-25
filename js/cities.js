@@ -20,7 +20,6 @@ export const CITIES = [
     id: 'mumbai',
     name: 'Mumbai',
     own: ['mr', 'मुंबई'], // the name in its own script
-    twist: 'Sea Link and monsoon rain',
     nights: 'Monsoon night',
     rules: {},
     words: { shaves: ['Close shave!', 'Lai bhaari!', 'Ek number!', 'Jhakaas!'], near: 'Thodkyat vachlo!', toss: ['Bajula vha!', 'Side dya!', 'Dhishoom!'], crash: ['Dhadaam!', 'Aai ga!', 'Arre deva!'], go: 'Chala!' },
@@ -36,7 +35,6 @@ export const CITIES = [
     id: 'delhi',
     name: 'Delhi',
     own: ['hi', 'दिल्ली'], // the name in its own script
-    twist: 'India Gate, cows and thick fog',
     nights: 'Foggy night',
     rules: { fog: true, cows: 1.6, mix: ['taxi', 'car', 'car', 'auto', 'scooter', 'cycle'] },
     words: { shaves: ['Close shave!', 'Kya baat hai!', 'Oye hoye!', 'Balle balle!'], near: 'Baal baal bache!', toss: ['Hatt ja bhai!', 'Side please!', 'Dhishoom!'], crash: ['Dhadaam!', 'Arre bhai!', 'Baap re!'], go: 'Chalo!' },
@@ -53,7 +51,6 @@ export const CITIES = [
     id: 'bengaluru',
     name: 'Bengaluru',
     own: ['kn', 'ಬೆಂಗಳೂರು'], // the name in its own script
-    twist: 'Traffic jams: close shaves pay more',
     nights: 'Rainy night',
     rules: { cruise: -1.5, gap: 0.84, shaves: 1.6, cows: 0.7, bigShare: 0.3, mix: ['car', 'car', 'taxi', 'auto', 'scooter', 'scooter', 'scooter'] },
     words: { shaves: ['Close shave!', 'Sakkath!', 'Super, guru!', 'Bombaat!'], near: 'Just miss!', toss: ['Side bidi!', 'Side please!', 'Dhishoom!'], crash: ['Dhadaam!', 'Ayyo!', 'Ayyo, guru!'], go: 'Hogona!' },
@@ -70,7 +67,6 @@ export const CITIES = [
     id: 'chennai',
     name: 'Chennai',
     own: ['ta', 'சென்னை'], // the name in its own script
-    twist: 'Marina Beach and fast, open roads',
     nights: 'Rainy night',
     rules: { cruise: 2, gap: 1.08, shaves: 1.2, bigShare: 0.55, big: ['bus', 'bus', 'truck'] },
     words: { shaves: ['Close shave!', 'Semma!', 'Super, thala!', 'Mass!'], near: 'Just miss!', toss: ['Vazhi vidu!', 'Side please!', 'Dhishoom!'], crash: ['Dhadaam!', 'Aiyo!', 'Aiyaiyo!'], go: 'Polaama!' },
@@ -87,7 +83,6 @@ export const CITIES = [
     id: 'kolkata',
     name: 'Kolkata',
     own: ['bn', 'কলকাতা'], // the name in its own script
-    twist: 'Howrah Bridge and stubborn trams',
     nights: 'Rainy night',
     rules: { cruise: -0.5, trams: 0.16, shaves: 1.2, bigShare: 0.3, mix: ['taxi', 'taxi', 'taxi', 'car', 'auto', 'scooter', 'cycle'] },
     words: { shaves: ['Close shave!', 'Darun!', 'Khub bhalo!', 'Fatafati!'], near: 'Ektur jonno!', toss: ['Shoro shoro!', 'Side please!', 'Dhishoom!'], crash: ['Dhadaam!', 'Eki re!', 'Dhurr!'], go: 'Cholo!' },

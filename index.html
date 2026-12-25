@@ -62,7 +62,7 @@
   <div id="window"></div>
   <div class="foot">
     <h2 class="plate"><span id="city">Mumbai</span> <span id="own"></span></h2>
-    <p id="twist"></p>
+    <p id="tagline">The Ultimate Indian Road Trip</p>
     <div id="cities" class="when" role="group" aria-label="City"></div>
     <div class="when" role="group" aria-label="When to drive"><button id="sunset">Sunset</button><button id="monsoon">Monsoon night</button></div>
     <button id="go" class="big" disabled>Loading…</button>
@@ -108,13 +108,13 @@
   <div class="panel">
     <h2>Pick your controls</h2>
     <div id="ways" role="group" aria-label="Controls">
-      <button data-way="sides">
-        <svg viewBox="0 0 120 92" aria-hidden="true"><rect class="phone" x="29" y="3" width="62" height="86" rx="9"/><path class="lane" d="M55 24L47 60M65 24L73 60"/><path class="lit" d="M46 63L35 72L46 81ZM74 63L85 72L74 81Z"/><path class="skin" d="M4 88Q18 86 33 75M116 88Q102 86 87 75"/></svg>
-        <strong>Hold a side</strong><span id="way-sides"></span>
-      </button>
       <button data-way="pedals">
         <svg viewBox="0 0 120 92" aria-hidden="true"><rect class="phone" x="29" y="3" width="62" height="86" rx="9"/><path class="lane" d="M55 24L47 52M65 24L73 52"/><path class="lit" d="M34 62L41 56V68ZM60 62L53 56V68Z"/><rect class="fast" x="66" y="54" width="21" height="13" rx="4"/><rect class="slow" x="66" y="71" width="21" height="13" rx="4"/><path class="skin" d="M4 88Q24 86 46 66M116 88Q102 82 83 64"/></svg>
         <strong>Slide and pedal</strong><span>Left thumb slides to steer. Right thumb has Go and Brake.</span>
+      </button>
+      <button data-way="sides">
+        <svg viewBox="0 0 120 92" aria-hidden="true"><rect class="phone" x="29" y="3" width="62" height="86" rx="9"/><path class="lane" d="M55 24L47 60M65 24L73 60"/><path class="lit" d="M46 63L35 72L46 81ZM74 63L85 72L74 81Z"/><path class="skin" d="M4 88Q18 86 33 75M116 88Q102 86 87 75"/></svg>
+        <strong>Hold a side</strong><span id="way-sides"></span>
       </button>
     </div>
     <button id="pedals" class="plain"></button>

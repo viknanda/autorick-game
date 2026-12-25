@@ -37,8 +37,8 @@ const garage = new Garage(store.get('garage') || { cash: store.get('best') || 0 
 const tilt = new Tilt();
 const desk = matchMedia('(hover: hover) and (pointer: fine)').matches; // a computer: keys, not thumbs
 // Two ways to drive. sides: hold a side to turn, and tip the phone for speed.
-// pedals: the left thumb slides to steer, and the right one has Go and Brake.
-let way = store.get('way') === 'pedals' && !desk ? 'pedals' : 'sides';
+// pedals: the left thumb slides to steer, and the right one has Go and Brake. Phones start with this one.
+let way = desk || store.get('way') === 'sides' ? 'sides' : 'pedals';
 const tipping = () => way === 'sides' && tilt.state === 'on'; // is the phone itself the pedal?
 // how to brake, in words, for whichever controls are in use
 const how = {
@@ -443,7 +443,6 @@ function signpost(c) {
   $('city').textContent = c.name;
   $('own').lang = c.own[0];
   $('own').textContent = c.own[1];
-  $('twist').textContent = c.twist;
   $('monsoon').textContent = c.nights;
   for (const b of $('cities').children) b.setAttribute('aria-pressed', b.dataset.city === c.id);
 }

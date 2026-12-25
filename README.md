@@ -19,7 +19,7 @@ No build step: serve this folder over HTTP and open `index.html`, for example `n
 - `js/stage.js` camera, lights, effects and picture quality levels.
 - `js/bars.js` the 3D handlebar: throttle, brake lever, bulb horn and speedometer. `layBars()` in `main.js` lays the touch areas over it.
 - `main.js` has two ways to drive, `sides` and `pedals`: hold a side to turn and tip the phone, or slide the left thumb to steer with
-  Go and Brake under the right one. Players pick on the controls card, and each has its own practice.
+  Go and Brake under the right one (what phones start with). Players pick on the controls card, and each has its own practice.
 - `js/tilt.js` the phone as a pedal. On claude.ai it needs the `motion` capability, and works in a browser but not in the Claude app.
 - `js/phone.js` the drawing of a phone being tipped: in the question before the first ride, on the level card and in the practice.
 - `js/main.js`, `style.css` touch controls and the on-screen display.
